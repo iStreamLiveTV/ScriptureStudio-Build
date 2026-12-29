@@ -93,7 +93,14 @@ function load(o = {}) {
     err.code = 'NDI_INIT_FAILED'; throw err;
   }
 
-  const canView = typeof koffi.alloc === 'function' && typeof koffi.view === 'function';
+  // Pixels are drawn into a normal JS buffer and copied into native memory just before each send.
+  // (koffi.view() makes an "external" ArrayBuffer, which Electron's V8 memory cage forbids → the app aborted.)
+  let memcpy = null;
+  try {
+    const libc = koffi.load(process.platform === 'win32' ? 'msvcrt.dll' : process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
+    memcpy = libc.func('void *memcpy(void *dst, const void *src, size_t n)');
+  } catch { memcpy = null; }
+  const native = typeof koffi.alloc === 'function' && !!memcpy;
 
   return {
     path: libPath,
@@ -101,14 +108,11 @@ function load(o = {}) {
 
     /** Allocates a pixel buffer NDI can read directly. Returns {ptr, view:Uint8Array} */
     allocFrame(bytes) {
-      if (canView) {
-        const ptr = koffi.alloc('uint8_t', bytes);
-        return { ptr, view: new Uint8Array(koffi.view(ptr, bytes)) };
-      }
       const view = new Uint8Array(bytes);
-      return { ptr: view, view };
+      if (native) { try { return { ptr: koffi.alloc('uint8_t', bytes), view, bytes, copy: true }; } catch { /* fall back */ } }
+      return { ptr: view, view, bytes };
     },
-    freeFrame(fr) { if (canView && fr && fr.ptr && typeof koffi.free === 'function') koffi.free(fr.ptr); },
+    freeFrame(fr) { if (fr && fr.copy && fr.ptr && typeof koffi.free === 'function') { try { koffi.free(fr.ptr); } catch { /* already freed */ } } },
 
     createSender(name, groups) {
       const s = f.send_create({ p_ndi_name: name, p_groups: groups || null, clock_video: true, clock_audio: false });
@@ -119,6 +123,7 @@ function load(o = {}) {
 
     /** Synchronous send. With clock_video it also paces to the frame rate. */
     sendVideo(s, fr, w, h, fpsN, fpsD, opaque) {
+      if (fr.copy) memcpy(fr.ptr, fr.view, fr.bytes);
       f.send_video(s, {
         xres: w, yres: h, FourCC: opaque ? FOURCC_BGRX : FOURCC_BGRA, frame_rate_N: fpsN, frame_rate_D: fpsD,
         picture_aspect_ratio: w / h, frame_format_type: 1, timecode: TIMECODE_SYNTH,

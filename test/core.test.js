@@ -303,3 +303,14 @@ test('coffee unlock: one code, one computer, works offline for a while', async (
   t += 60 * 86400000;
   assert.strictEqual((await a.check()).state, 'offline-expired');
 });
+
+test('NDI pixels: native copy works with the real koffi (no external ArrayBuffer)', (t) => {
+  let koffi; try { koffi = require('koffi'); } catch { t.skip('koffi not installed here'); return; }
+  const libc = koffi.load(process.platform === 'win32' ? 'msvcrt.dll' : process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
+  const memcpy = libc.func('void *memcpy(void *dst, const void *src, size_t n)');
+  const n = 1920 * 1080 * 4, p = koffi.alloc('uint8_t', n), v = new Uint8Array(n);
+  v[0] = 7; v[n - 1] = 9; memcpy(p, v, n);
+  const back = koffi.decode(p, 'uint8_t', 8);
+  assert.strictEqual(back[0], 7);
+  koffi.free(p);
+});
