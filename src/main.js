@@ -1,7 +1,7 @@
 // Scripture Studio NDI Pro — main process.
 // Made by David M · iStream Live (istreamlive.net)
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, net, session, dialog, clipboard, utilityProcess } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, net, session, dialog, clipboard, utilityProcess, powerSaveBlocker } = require('electron');
 const path = require('path');
 const config = require('./config');
 const { Bridge } = require('./bridge');
@@ -18,7 +18,14 @@ const ICON = path.join(ROOT, 'build', config.edition === 'free' ? 'icon-free.png
 let license, settings, bridge, tray;
 let panelWin = null, consoleWin = null, activateWin = null;
 const outputs = new Map();
-let quitting = false;
+let quitting = false, forceQuit = false;
+// Keep the Mac/PC from napping or throttling while NDI outputs are on (screen can still sleep).
+let keepAwake = -1;
+function updateKeepAwake() {
+  const on = [...outputs.values()].some(o => o.status && o.status.running);
+  if (on && keepAwake < 0) keepAwake = powerSaveBlocker.start('prevent-app-suspension');
+  else if (!on && keepAwake >= 0) { try { powerSaveBlocker.stop(keepAwake); } catch { /* ignore */ } keepAwake = -1; }
+}
 
 // One-click unlock: scripturestudio://activate?code=SS-XXXX-XXXX-XXXX (from the download page)
 const SCHEME = 'scripturestudio';
@@ -69,7 +76,15 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => { if (config.edition === 'free') app.quit(); /* Pro keeps running in the tray */ });
 app.on('before-quit', async e => {
   if (quitting) return;
-  quitting = true; e.preventDefault();
+  e.preventDefault();
+  // Live safety: ask before quitting while a YoloBox / vMix / OBS is receiving our NDI.
+  const watching = [...outputs.values()].reduce((n, o) => n + ((o.status && o.status.connections) || 0), 0);
+  if (watching > 0 && !forceQuit) {
+    const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Keep running', 'Quit anyway'], defaultId: 0, cancelId: 0,
+      message: 'Scripture Studio is live', detail: watching + ' device' + (watching > 1 ? 's are' : ' is') + ' receiving your NDI right now. Quit anyway?' });
+    if (r.response !== 1) return;
+  }
+  quitting = true;
   await Promise.all([...outputs.values()].map(o => o.stop()));
   if (bridge) await bridge.stop();
   app.exit(0);
@@ -89,6 +104,13 @@ function showActivation(reason) {
 }
 
 async function startApp(lic) {
+  try { return await startAppInner(lic); }
+  catch (e) {
+    dialog.showErrorBox(config.productName + ' could not start', (e && e.message) || String(e));
+    forceQuit = true; app.quit();
+  }
+}
+async function startAppInner(lic) {
   bridge = new Bridge({ webRoot: path.join(ROOT, 'web'), firstPort: config.bridge.firstPort, lastPort: config.bridge.lastPort, lan: settings.data.lan, dataDir: app.getPath('userData') });
   try { await bridge.start(); }
   catch (e) { dialog.showErrorBox(config.productName, 'Could not start the local server: ' + e.message); app.quit(); return; }
@@ -104,7 +126,7 @@ async function startApp(lic) {
   }
   if (settings.data.showPanelOnStart !== false) openPanel();
   if (config.edition !== 'free') openConsole(); else if (settings.data.showPanelOnStart === false) openPanel();
-  setInterval(pushStatus, 1000);
+  setInterval(() => { pushStatus(); updateKeepAwake(); }, 1000);
   if (lic && lic.warning) consoleWin?.webContents.once('did-finish-load', () => consoleWin.webContents.send('toast', lic.warning));
 }
 
