@@ -3598,7 +3598,7 @@ function showMsg() {
   const r = tmRun[t.id] || {};
   const y = new Date((t.mode === 'clock' ? clockEnd(t.clock, t.date) : Date.now()) + 500).getFullYear();
   return { id: t.id, running: !!r.running, endAt: r.running ? r.endAt : 0, remaining: timerRemaining(t),
-    bigAt: t.bigAt || 10, neonAt: t.neonAt || 10, streamView: t.streamView || 'corner',
+    bigAt: t.bigAt || 10, neonAt: t.neonAt || 10, streamView: t.streamView || 'lt', projView: t.projView || 'full',
     title: (t.title || 'Countdown to {year}').replace(/\{year\}/gi, y), cornerTitle: (t.cornerTitle || t.title || 'Countdown to {year}').replace(/\{year\}/gi, y),
     bigTitle: (t.bigTitle == null ? '{year} is almost here!' : t.bigTitle).replace(/\{year\}/gi, y), bigMsg: (t.bigMsg == null ? 'Get ready to celebrate' : t.bigMsg).replace(/\{year\}/gi, y), bigAnim: t.anim && t.anim !== 'neon' ? t.anim : 'roll',
     yearAt: t.mode === 'clock' && !(r && r.rehearsal) ? clockEnd(t.clock, t.date) : (r && r.rehearsal ? r.yearAt : 0),
@@ -3703,8 +3703,10 @@ function renderTimerNav(body) {
     ${t.show ? `<div class="tmshow">
       <div class="tmstage">${showRun === t.id ? '<b class="onair">● ON SCREEN</b> ' : ''}Now: <b>${showStageName(t)}</b></div>
       <div class="secttl" style="margin-top:10px">Streaming (OBS · vMix · Ecamm · NDI) shows</div>
-      <div class="chips tmsv">${[['corner', '↘ Small timer in the corner'], ['full', '🖥 Full show, like the projector']].map(([k, v]) => `<button class="chip${(t.streamView || 'corner') === k ? ' on' : ''}" data-sv="${k}">${v}</button>`).join('')}</div>
-      <p class="note" style="margin-top:4px">${(t.streamView || 'corner') === 'corner' ? 'Your stream keeps your camera with a small countdown in the corner; at midnight fireworks and wishes play over the camera.' : 'Your stream shows the same full show as the room.'} The projector / second screen always shows the full show.</p>
+      <div class="chips tmsv">${[['lt', '▬ Lower third'], ['corner', '↘ Small corner timer'], ['full', '🖥 Full show']].map(([k, v]) => `<button class="chip${(t.streamView || 'lt') === k ? ' on' : ''}" data-sv="${k}">${v}</button>`).join('')}</div>
+      <div class="secttl" style="margin-top:10px">Projector / second screen shows</div>
+      <div class="chips tmsv">${[['full', '🖥 Full show'], ['lt', '▬ Lower third'], ['corner', '↘ Small corner timer']].map(([k, v]) => `<button class="chip${(t.projView || 'full') === k ? ' on' : ''}" data-pv="${k}">${v}</button>`).join('')}</div>
+      <p class="note" style="margin-top:4px">Lower third or corner: the countdown and the time now stay small over your camera — then for the last ${t.neonAt || 10} seconds it switches to the big neon circle, and at midnight the full celebration plays. Full show: big screen from ${t.bigAt || 10} minutes before.</p>
       <div class="tmbtns">
         ${showRun === t.id ? `<button class="btn clear" id="shStop">■ Stop show</button>` : `<button class="btn go" id="shStart">▶ Start show</button>`}
         <button class="btn" id="shRehearse">🧪 Rehearse (75 s)</button>
@@ -3771,6 +3773,7 @@ function renderTimerNav(body) {
   if ($('shStart')) $('shStart').onclick = () => { showStart(t.id); renderNav(); };
   if ($('shStop')) $('shStop').onclick = () => { showStop(); renderNav(); };
   body.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { t.streamView = b.dataset.sv; saveTimers(); if (showRun === t.id) sendLive(); renderNav(); });
+  body.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { t.projView = b.dataset.pv; saveTimers(); if (showRun === t.id) sendLive(); renderNav(); });
   if ($('shRehearse')) $('shRehearse').onclick = () => { showRehearse(t.id); renderNav(); };
   if ($('tmReset2')) $('tmReset2').onclick = () => { if (showRun === t.id) showStop(); timerReset(t.id); renderNav(); };
   if ($('shOn')) $('shOn').onchange = e => { t.show = e.target.checked; if (!t.show && showRun === t.id) showStop(); saveTimers(); renderNav(); };

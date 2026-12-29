@@ -464,6 +464,18 @@
   #showCorner .sc-t { font-size: 19px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #ffd27a; }
   #showCorner .sc-time { font-size: 64px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; text-shadow: 0 0 14px rgba(120,190,255,.6); }
   .tk-bottom #showCorner { bottom: 128px; }
+  /* lower-third look (like the YoloBox overlay): year badge · title + countdown · time now */
+  #showCorner.lt { left: 50%; right: auto; bottom: 56px; transform: translate(-50%, 20px); flex-direction: row; gap: 26px; padding: 14px 30px 14px 14px; border-radius: 20px; min-width: 980px; justify-content: flex-start;
+    background: linear-gradient(90deg, rgba(20,16,40,.94), rgba(34,26,70,.9)); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  #showCorner.lt.on { transform: translate(-50%, 0); }
+  #showCorner .sc-badge { display: none; }
+  #showCorner.lt .sc-badge { display: flex; align-items: center; justify-content: center; width: 128px; height: 96px; border-radius: 14px; background: linear-gradient(135deg, #ffd27a, #ff9f43); color: #2a1300; font-size: 44px; font-weight: 900; letter-spacing: -1px; flex: none; }
+  #showCorner.lt .sc-mid { display: flex; flex-direction: column; align-items: flex-start; flex: 1; }
+  #showCorner .sc-mid { display: contents; }
+  #showCorner.lt .sc-time { font-size: 72px; line-height: 1; }
+  #showCorner .sc-now { display: none; }
+  #showCorner.lt .sc-now { display: flex; flex-direction: column; align-items: flex-end; font-size: 18px; font-weight: 800; letter-spacing: .12em; color: #b9b2dc; text-transform: uppercase; flex: none; }
+  #showCorner.lt .sc-now b { font-size: 40px; letter-spacing: 0; color: #fff; font-variant-numeric: tabular-nums; text-transform: none; margin-top: 4px; }
   /* ---------- celebration (fireworks + wishes) ---------- */
   .tm-fw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .8s; z-index: 0; }
   .tmr .tm-cel, .tmr .tm-final { display: none; }
@@ -578,6 +590,7 @@
   const params = new URLSearchParams(location.search);
   const MONITOR = params.has('monitor');
   const PROJECTOR = params.has('projector');
+  if (params.has('nohint')) { const st = document.createElement('style'); st.textContent = '#projHint{display:none!important}'; document.head.appendChild(st); }
   if (MONITOR) document.body.classList.add('monitor');
   if (PROJECTOR) {
     document.documentElement.classList.add('projector'); document.body.classList.add('projector');
@@ -1215,14 +1228,18 @@
 
   // ---------- countdown show: corner → big screen → neon circle → 10 s → celebration ----------
   const showCorner = document.createElement('div'); showCorner.id = 'showCorner';
-  showCorner.innerHTML = '<div class="sc-t"></div><div class="sc-time"></div>';
+  showCorner.innerHTML = '<div class="sc-badge"></div><div class="sc-mid"><div class="sc-t"></div><div class="sc-time"></div></div><div class="sc-now">Now<b></b></div>';
   document.getElementById('stage').appendChild(showCorner);
   function showRem(sh) { return sh.running ? sh.endAt - Date.now() : (sh.remaining || 0); }
   function showStage() {
     const sh = state.show; if (!sh) return null;
     const rem = showRem(sh);
-    const screen = PROJECTOR || sh.streamView === 'full';       // projector / second screen: always the full show
-    if (!screen) return rem > 0 ? 'corner' : 'cel';              // stream: corner timer, then celebrate over the camera
+    // what this output shows before the last seconds: 'lt' (lower third), 'corner' (small timer) or 'full' (big screen)
+    const view = PROJECTOR ? (sh.projView || 'full') : (sh.streamView || 'lt');
+    if (view !== 'full') {                                         // small timer… then the big neon round for the last seconds, then the celebration
+      if (rem > (sh.neonAt || 10) * 1000) return 'corner';
+      return rem > 0 ? 'neon' : 'cel';
+    }
     if (rem > (sh.bigAt || 10) * 60000) return 'corner';
     if (rem > (sh.neonAt || 10) * 1000) return 'big';
     return 'neon';
@@ -1239,7 +1256,16 @@
   function paintCorner() {
     const sh = state.show; const on = !!sh && showStage() === 'corner';
     showCorner.classList.toggle('on', on);
+    if (!sh) return;
+    const lt = (PROJECTOR ? (sh.projView || 'full') : (sh.streamView || 'lt')) === 'lt';
+    showCorner.classList.toggle('lt', lt);
     if (!on) return;
+    if (lt) {
+      const yr = String(new Date((sh.yearAt || (sh.running ? sh.endAt : Date.now())) + 500).getFullYear());
+      const bd = showCorner.querySelector('.sc-badge'); if (bd.textContent !== yr) bd.textContent = yr;
+      const now = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+      showCorner.querySelector('.sc-now b').textContent = now;
+    }
     showCorner.querySelector('.sc-t').textContent = sh.cornerTitle || sh.title || 'Countdown';
     const t = tmFmt(Math.max(0, showRem(sh)));
     const el = showCorner.querySelector('.sc-time'); if (el.textContent !== t) el.textContent = t;
@@ -1252,7 +1278,7 @@
     paintCorner();
     if (st && st !== 'corner') {
       const real = state;
-      state = { visible: true, mode: st === 'cel' ? 'lt' : 'full', slide: showSlide(st), show: real.show };
+      state = { visible: true, mode: 'full', slide: showSlide(st), show: real.show };
       try { renderInner(); } finally { state = real; }
       return;
     }
