@@ -1,7 +1,8 @@
 // Fake NDI runtime used by tests (records what would be sent).
 'use strict';
 exports.load = (o) => {
-  const rec = new Int32Array(o.rec); // [0]=sends [1..4]=first BGRA of last frame [5]=w [6]=h [7]=fpsN [8]=opaque [9]=conns [10]=program
+  const rec = new Int32Array(o.rec || new SharedArrayBuffer(64));
+  if (o.conns) rec[9] = o.conns; // [0]=sends [1..4]=first BGRA of last frame [5]=w [6]=h [7]=fpsN [8]=opaque [9]=conns [10]=program
   const sleep = new Int32Array(new SharedArrayBuffer(4));
   return {
     path: '/fake/libndi', version: 'fake 6.0',

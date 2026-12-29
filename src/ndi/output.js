@@ -18,6 +18,7 @@ class NdiOutput extends EventEmitter {
    * @param {Function} o.displayUrl  (settings) => url of the page to render
    * @param {Function} [o.createWindow] (w, h, fps, url, onPaint) => {close(), setSize(w,h), getSize()}   (Electron offscreen)
    * @param {string} [o.libModule]  NDI binding module (tests)
+   * @param {Function} [o.forkHost] () => Electron UtilityProcess running sender-host.js (keeps NDI in its own process)
    */
   constructor(o) {
     super();
@@ -25,15 +26,18 @@ class NdiOutput extends EventEmitter {
     this.s = Object.assign({}, o.settings);
     this.status = { id: this.s.id, running: false, sourceName: '', connections: 0, tally: { program: false, preview: false }, fps: 0, error: '' };
     this.worker = null; this.win = null; this.shared = null; this._fixTries = 0;
+    this.host = null; this._inflight = false; this._pending = null; this._last = null; this._restarts = []; this._stopping = false;
   }
 
   get size() { return RES[this.s.res] || RES['1080p']; }
   get opaque() { return this.s.bg && this.s.bg !== 'transparent'; }
 
   start() {
-    if (this.worker) return;
+    if (this.worker || this.host) return;
+    this._stopping = false;
     const [w, h] = this.size;
     const [n, d] = FPS[this.s.fps] || FPS['30'];
+    if (this.o.forkHost) return this._startIsolated(w, h, n, d);
     this.shared = createShared(w, h);
     const { ctrl } = this.shared;
     ctrl[C.RUN] = 1; ctrl[C.FPS_N] = n; ctrl[C.FPS_D] = d; ctrl[C.OPAQUE] = this.opaque ? 1 : 0;
@@ -52,9 +56,56 @@ class NdiOutput extends EventEmitter {
     this.status = Object.assign(this.status, { running: true, error: '', resolution: `${w}×${h}`, fpsTarget: this.s.fps });
   }
 
+  // ── NDI in its own process ──────────────────────────────────────────────────────────
+  _startIsolated(w, h, n, d) {
+    this._spawnHost(w, h, n, d);
+    if (this.o.createWindow && !this.win) {
+      const fpsRound = Math.min(60, Math.round(n / d));
+      this.win = this.o.createWindow(w, h, fpsRound, this.o.displayUrl(this.s), img => this.onPaint(img));
+    }
+    this.status = Object.assign(this.status, { running: true, error: '', resolution: `${w}×${h}`, fpsTarget: this.s.fps });
+  }
+
+  _spawnHost(w, h, n, d) {
+    let host;
+    try { host = this.o.forkHost(); } catch (e) { this.status.error = 'NDI could not start: ' + e.message; this.status.running = false; this.emit('status', this.status); return; }
+    this.host = host; this._inflight = false;
+    host.on('message', m => {
+      if (m && m.type === 'ack') { this._inflight = false; if (this._pending) { const b = this._pending; this._pending = null; this._post(b); } return; }
+      if (m && m.type === 'host-ready') return;
+      if (m && m.type === 'worker-exit') return;
+      this._onMessage(m || {});
+    });
+    host.on('exit', code => {
+      if (this.host !== host) return;
+      this.host = null;
+      if (this._stopping) return;
+      // Unexpected stop: restart by itself (at most 5 times a minute), keep the window and the last picture.
+      const now = Date.now();
+      this._restarts = this._restarts.filter(t => now - t < 60000); this._restarts.push(now);
+      if (this._restarts.length > 5) {
+        this.status.running = false; this.status.connections = 0;
+        this.status.error = 'NDI stopped several times. Turn this output off and on again, or restart the app.';
+        this.emit('status', this.status); return;
+      }
+      this.status.error = 'NDI restarted after a problem (' + code + ')'; this.status.connections = 0; this.emit('status', this.status);
+      setTimeout(() => { if (!this._stopping && !this.host) { this._spawnHost(w, h, n, d); if (this._last) this._post(this._last); } }, 1500);
+    });
+    host.postMessage({ type: 'start', w, h, fpsN: n, fpsD: d, opaque: this.opaque, name: this.s.name, groups: this.o.groups || '',
+      libModule: this.o.libModule ? unpacked(this.o.libModule) : undefined, libOptions: this.o.libOptions });
+  }
+
+  _post(bmp) {
+    if (!this.host) return;
+    if (this._inflight) { this._pending = bmp; return; }   // never queue up frames: only the newest one waits
+    this._inflight = true;
+    try { this.host.postMessage({ type: 'frame', bmp }); } catch { this._inflight = false; }
+  }
+
   /** img: Electron NativeImage (or test object with getSize() + getBitmap()/toBitmap()) */
   onPaint(img) {
-    if (!this.shared) return;
+    if (!this.shared && !this.host && !this.o.forkHost) return;
+    if (this._stopping) return;
     const [w, h] = this.size;
     const sz = img.getSize();
     if (sz.width !== w || sz.height !== h) {
@@ -68,6 +119,7 @@ class NdiOutput extends EventEmitter {
       img = img.resize({ width: w, height: h, quality: 'good' });
     }
     const bmp = typeof img.getBitmap === 'function' ? img.getBitmap() : img.toBitmap();
+    if (this.host || this.o.forkHost) { const copy = new Uint8Array(bmp.buffer ? bmp.buffer.slice(bmp.byteOffset, bmp.byteOffset + w * h * 4) : bmp); this._last = copy; this._post(copy); return; }
     publish(this.shared.ctrl, this.shared.frames, bmp);
   }
 
@@ -79,6 +131,12 @@ class NdiOutput extends EventEmitter {
   }
 
   async stop() {
+    this._stopping = true;
+    if (this.host) {
+      const host = this.host; this.host = null;
+      await new Promise(r => { const t = setTimeout(() => { try { host.kill(); } catch { /* gone */ } r(); }, 1500); host.once('exit', () => { clearTimeout(t); r(); }); try { host.postMessage({ type: 'stop' }); setTimeout(() => { try { host.kill(); } catch { /* gone */ } }, 400); } catch { r(); } });
+      this._pending = null; this._last = null; this._inflight = false;
+    }
     if (this.win) { try { this.win.close(); } catch { /* gone */ } this.win = null; }
     if (this.shared) { Atomics.store(this.shared.ctrl, C.RUN, 0); Atomics.add(this.shared.ctrl, C.WAKE, 1); Atomics.notify(this.shared.ctrl, C.WAKE); }
     const wk = this.worker;

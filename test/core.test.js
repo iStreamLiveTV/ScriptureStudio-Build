@@ -314,3 +314,26 @@ test('NDI pixels: native copy works with the real koffi (no external ArrayBuffer
   assert.strictEqual(back[0], 7);
   koffi.free(p);
 });
+
+test('NDI output in its own process: survives a crash of the NDI process and restarts by itself', async () => {
+  const { fork } = require('child_process');
+  let forks = 0;
+  const forkHost = () => {
+    forks++;
+    const child = fork(path.join(__dirname, 'host-shim.js'), [], { serialization: 'advanced', stdio: 'ignore', env: Object.assign({}, process.env, forks === 1 ? { CRASH_AFTER_MS: '700' } : {}) });
+    return { on: (ev, cb) => child.on(ev === 'message' ? 'message' : 'exit', ev === 'exit' ? (c, sig) => cb(c == null ? sig : c) : cb), once: (ev, cb) => child.once(ev, cb), postMessage: m => { try { child.send(m); } catch { /* gone */ } }, kill: () => child.kill() };
+  };
+  const out = new NdiOutput({ settings: { id: 'iso', name: 'Iso', res: '720p', fps: '30', bg: 'transparent' }, groups: '', displayUrl: () => '', forkHost, libModule: path.join(__dirname, 'fake-ndi.js'), libOptions: { conns: 1 } });
+  const seen = []; out.on('status', s => seen.push(JSON.parse(JSON.stringify(s))));
+  out.start();
+  out.onPaint({ getSize: () => ({ width: 1280, height: 720 }), toBitmap: () => Buffer.alloc(1280 * 720 * 4, 9) });
+  await new Promise(r => setTimeout(r, 600));
+  assert.ok(seen.some(s => s.sourceName === 'TESTHOST (Iso)'), 'first NDI process came up');
+  await new Promise(r => setTimeout(r, 3500));          // first process aborts at 0.7 s → restarted 1.5 s later
+  assert.strictEqual(forks, 2, 'restarted once');
+  assert.ok(seen.some(s => /restarted/.test(s.error || '')), 'told the user it restarted');
+  const last = seen[seen.length - 1];
+  assert.ok(last.fps > 0 || last.connections === 1, 'sending again after the restart');
+  await out.stop();
+  assert.strictEqual(out.host, null);
+});

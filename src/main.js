@@ -1,7 +1,7 @@
 // Scripture Studio NDI Pro — main process.
 // Made by David M · iStream Live (istreamlive.net)
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, net, session, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, net, session, dialog, clipboard, utilityProcess } = require('electron');
 const path = require('path');
 const config = require('./config');
 const { Bridge } = require('./bridge');
@@ -97,7 +97,7 @@ async function startApp(lic) {
   buildMenu();
   createTray();
   if (config.edition !== 'free') for (const s of settings.data.outputs) {
-    const o = new NdiOutput({ settings: s, groups: settings.data.groups, displayUrl, createWindow: createOffscreen });
+    const o = new NdiOutput({ settings: s, groups: settings.data.groups, displayUrl, createWindow: createOffscreen, forkHost: forkNdiHost });
     o.on('status', () => pushStatus());
     outputs.set(s.id, o);
     if (s.enabled) o.start();
@@ -114,6 +114,14 @@ function displayUrl(s) {
   const bg = s.bg && s.bg !== 'transparent' ? `&bg=${encodeURIComponent(s.bg)}` : '';
   return `${base()}/display?app=ndi${bg}`;
 }
+
+// Each NDI output sends from its own background process: a problem inside the NDI engine can't close the app.
+const NDI_HOST = path.join(__dirname, 'ndi', 'sender-host.js').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+function forkNdiHost() { return utilityProcess.fork(NDI_HOST, [], { serviceName: 'Scripture Studio NDI', stdio: 'ignore' }); }
+
+// Last line of defence: log unexpected errors instead of closing the app in the middle of a service.
+process.on('uncaughtException', e => { try { console.error('[Scripture Studio] unexpected error:', e); } catch { /* ignore */ } });
+process.on('unhandledRejection', e => { try { console.error('[Scripture Studio] unhandled promise:', e); } catch { /* ignore */ } });
 
 // Offscreen renderer that feeds an NDI output.
 function createOffscreen(w, h, fps, url, onPaint) {
