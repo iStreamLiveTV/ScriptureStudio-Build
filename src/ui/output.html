@@ -1,0 +1,201 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' file: data:; frame-src http://127.0.0.1:*">
+<title>NDI Output — Scripture Studio NDI Pro</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0d14;--card:#141822;--line:rgba(255,255,255,.09);--mut:#9aa1b2;--a:#7c5cff;--b:#22d3ee;--red:#ef4444;--green:#22c55e;--amber:#f59e0b}
+body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:#eef0f6;font-size:13px}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#121624,#0d1019);position:sticky;top:0;z-index:5}
+header img{width:34px;height:34px}
+header h1{font-size:16px;font-weight:800}
+header .host{font-size:12px;color:var(--mut)}
+header .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;font-weight:800;font-size:11.5px;letter-spacing:.04em;background:#1c2130;border:1px solid var(--line);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:#5b6275}
+.pill.on i{background:var(--green);box-shadow:0 0 8px var(--green)}.pill.air{background:var(--red);border-color:var(--red)}.pill.air i{background:#fff}
+.pill.pv{background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.5);color:#86efac}
+.btn{border:1px solid var(--line);background:#1d2231;color:#fff;border-radius:9px;padding:7px 12px;font:700 12.5px Inter,sans-serif;cursor:pointer}
+.btn:hover{background:#262c3e}.btn.pri{background:linear-gradient(135deg,var(--a),var(--b));border:0}
+main{padding:18px 20px 30px;display:grid;gap:16px}
+.outs{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.card h2{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);display:flex;align-items:center;gap:8px}
+.card h2 .tag{color:#fff;letter-spacing:.06em;background:rgba(124,92,255,.25);border:1px solid rgba(124,92,255,.5);padding:2px 8px;border-radius:6px;font-size:10.5px}
+.src{font-size:15px;font-weight:800;margin:8px 0 10px;display:flex;align-items:center;gap:8px;min-height:22px;word-break:break-all}
+.pv{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid var(--line);
+background-color:#2a2d36;background-image:linear-gradient(45deg,#353945 25%,transparent 25%,transparent 75%,#353945 75%),linear-gradient(45deg,#353945 25%,transparent 25%,transparent 75%,#353945 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.pv iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:transparent;pointer-events:none}
+.pv .off{position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,13,20,.82);font-weight:700;color:var(--mut);text-align:center;padding:20px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.row label{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);min-width:64px}
+input[type=text],select{background:#0f121a;border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:8px;padding:7px 9px;font:13px Inter,sans-serif;outline:none}
+input[type=text]:focus,select:focus{border-color:var(--a)}
+input.name{flex:1;min-width:140px}
+.sw{position:relative;width:42px;height:24px;border-radius:99px;background:#343a4b;cursor:pointer;flex:none;transition:.2s;border:0}
+.sw::after{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--green)}.sw.on::after{left:21px}
+.err{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.45);color:#fecaca;font-weight:600;display:flex;gap:10px;align-items:center}
+.err .btn{margin-left:auto}
+.grid2{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.tabs{display:flex;gap:6px;margin:10px 0}
+.tabs span{padding:6px 12px;border-radius:8px;background:#1b2030;font-weight:700;cursor:pointer;color:var(--mut)}
+.tabs span.on{background:#2b2560;color:#fff;outline:1px solid rgba(124,92,255,.6)}
+ol{padding-left:20px;line-height:1.75;color:#d5d9e3}ol b{color:#fff}
+code{font:12px "SF Mono",Consolas,monospace;background:#0f121a;border:1px solid var(--line);padding:2px 6px;border-radius:6px;color:#a5f3fc}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+td{padding:7px 4px;border-bottom:1px solid var(--line)}td.k{color:var(--mut);width:34%}
+.net{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.net b{min-width:110px}.net .ip{font-family:"SF Mono",Consolas,monospace;color:#a5f3fc}.net .k{color:var(--mut)}
+.urls code{display:inline-block;margin:3px 6px 3px 0}
+.small{font-size:11.5px;color:var(--mut);line-height:1.6;margin-top:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1d2231;border:1px solid var(--line);padding:10px 16px;border-radius:10px;font-weight:700;opacity:0;transition:.3s;pointer-events:none}
+#toast.on{opacity:1}
+@media (max-width:900px){.outs,.grid2{grid-template-columns:1fr}}
+</style></head><body>
+<header><img src="../../build/icon.png" alt=""><div><h1>NDI Output</h1><div class="host" id="host">—</div></div>
+<div class="r"><span class="pill" id="gpill"><i></i>Starting…</span><button class="btn" id="openPanel">Control Panel</button></div></header>
+<main>
+  <div id="ndiErr"></div>
+  <div class="outs" id="outs"></div>
+  <div class="grid2">
+    <div class="card"><h2>Connect your switcher</h2>
+      <div class="tabs" id="tabs"><span data-t="yolo" class="on">YoloBox</span><span data-t="vmix">vMix</span><span data-t="ecamm">Ecamm Live</span><span data-t="other">OBS &amp; others</span></div>
+      <div id="tabBody"></div>
+      <div class="small">Same network: the switcher and this computer must be on the same router/Wi-Fi. Wired Ethernet is best for 1080p and 4K.</div>
+    </div>
+    <div class="card"><h2>Network</h2>
+      <div id="nets"></div>
+      <div class="row"><label>Use</label><select id="adapter"><option value="">All networks (recommended)</option></select></div>
+      <div class="row"><label>Discovery</label><input type="text" id="disc" placeholder="Discovery Server IP (optional)" style="flex:1"><button class="btn" id="saveNet">Save</button></div>
+      <div class="row"><label>Groups</label><input type="text" id="groups" placeholder="Public (leave empty)" style="flex:1"><button class="btn" id="saveGroups">Save</button></div>
+      <div class="row"><label>Web URL</label><button class="sw" id="lan"></button><span>Let other computers load the display page (vMix / OBS browser input)</span></div>
+      <div class="urls small" id="urls"></div>
+      <div class="small">If your switcher can't see the source (church Wi-Fi often blocks discovery), enter the switcher's NDI Discovery Server, or type this computer's IP into the switcher's "add NDI by IP" box.</div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>License</h2><table id="lic"></table>
+      <div class="row"><button class="btn" id="deact">Deactivate on this computer</button><button class="sw" id="login"></button><span>Open when I log in</span></div></div>
+    <div class="card"><h2>About</h2><table id="about"></table>
+      <div class="small">Made by David M · iStream Live. NDI® is a registered trademark of Vizrt NDI AB — <a href="#" id="ndiLink" style="color:#a5b4fc">ndi.video</a></div></div>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+const api = window.pro;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let S = null, built = false, tab = 'yolo';
+const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2600); };
+
+const BG = { overlay: [['transparent', 'Transparent (alpha)'], ['green', 'Green screen'], ['blue', 'Blue screen'], ['black', 'Black']], screen: [['theme', 'Full-screen theme']] };
+const RES = [['720p', '1280×720'], ['1080p', '1920×1080'], ['1440p', '2560×1440'], ['4k', '3840×2160 (4K)']];
+const FPS = ['25', '29.97', '30', '50', '59.94', '60'];
+const opt = (list, v) => list.map(x => Array.isArray(x) ? `<option value="${x[0]}" ${x[0] === v ? 'selected' : ''}>${x[1]}</option>` : `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('');
+
+function buildOutputs() {
+  $('outs').innerHTML = S.outputs.map(o => `
+  <div class="card" id="c_${o.id}">
+    <h2>${o.mode === 'overlay' ? 'Overlay output' : 'Screen output'} <span class="tag">${o.mode === 'overlay' ? 'lower thirds · alpha' : 'full screen · LED / TV'}</span>
+      <button class="sw ${o.enabled ? 'on' : ''}" data-en="${o.id}" style="margin-left:auto" title="On / off"></button></h2>
+    <div class="src" id="src_${o.id}"></div>
+    <div class="pv" id="pv_${o.id}"><iframe id="if_${o.id}" width="1920" height="1080"></iframe><div class="off" id="off_${o.id}"></div></div>
+    <div class="chips" id="ch_${o.id}"></div>
+    <div class="row"><label>NDI name</label><input type="text" class="name" id="nm_${o.id}" value="${esc(o.name)}" maxlength="48"><button class="btn" data-save="${o.id}">Save</button></div>
+    <div class="row"><label>Format</label><select id="res_${o.id}">${opt(RES, o.res)}</select><select id="fps_${o.id}">${opt(FPS, o.fps)}</select><span class="small" style="margin:0">fps</span>
+      <select id="bg_${o.id}">${opt(BG[o.mode], o.bg)}</select></div>
+    <div id="er_${o.id}"></div>
+  </div>`).join('');
+  for (const o of S.outputs) {
+    const pv = $('pv_' + o.id), fr = $('if_' + o.id);
+    const fit = () => { fr.style.transform = `scale(${pv.clientWidth / 1920})`; };
+    new ResizeObserver(fit).observe(pv); fit();
+    fr.src = o.displayUrl.replace(/app=ndi(-screen)?/, 'app=preview');
+    for (const k of ['res', 'fps', 'bg']) $(k + '_' + o.id).onchange = e => apply(o.id, { [k]: e.target.value });
+  }
+  document.querySelectorAll('[data-en]').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); apply(b.dataset.en, { enabled: on }); });
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => apply(b.dataset.save, { name: $('nm_' + b.dataset.save).value }));
+  document.querySelectorAll('.name').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') apply(i.id.slice(3), { name: i.value }); }));
+}
+
+async function apply(id, patch) {
+  toast('Applying…');
+  await api.updateOutput(id, patch);
+  const s = await api.status(); if (s) { S = s; const o = S.outputs.find(x => x.id === id); $('if_' + id).src = o.displayUrl.replace(/app=ndi(-screen)?/, 'app=preview'); render(); }
+  toast('Saved');
+}
+
+function srcName(o) { return o.status.sourceName || `${(S.hostname || '').toUpperCase()} (${o.name})`; }
+
+function render() {
+  if (!built) { buildOutputs(); buildStatic(); built = true; }
+  $('host').textContent = `${S.hostname} · ${S.platform === 'darwin' ? 'macOS' : S.platform === 'win32' ? 'Windows' : S.platform}`;
+  let viewers = 0, air = false, anyErr = null;
+  for (const o of S.outputs) {
+    const st = o.status || {};
+    if (st.errorCode === 'NDI_NOT_FOUND' || /NDI runtime/.test(st.error || '')) anyErr = st.error;
+    viewers += st.connections || 0; air = air || !!(st.tally && st.tally.program);
+    $('src_' + o.id).innerHTML = o.enabled ? `<span style="color:var(--mut);font-weight:600;font-size:12px">NDI source</span> ${esc(srcName(o))}` : '<span style="color:var(--mut)">Turned off</span>';
+    const off = $('off_' + o.id);
+    off.style.display = o.enabled && st.running ? 'none' : 'grid';
+    off.textContent = !o.enabled ? 'Output off — switch it on to send NDI' : st.error ? 'Not sending' : 'Starting…';
+    const chips = [];
+    if (o.enabled && st.running) {
+      if (st.tally && st.tally.program) chips.push('<span class="pill air"><i></i>ON AIR</span>');
+      if (st.tally && st.tally.preview) chips.push('<span class="pill pv"><i></i>PREVIEW</span>');
+      chips.push(`<span class="pill ${st.connections ? 'on' : ''}"><i></i>${st.connections ? st.connections + ' receiver' + (st.connections > 1 ? 's' : '') : 'Waiting for a receiver'}</span>`);
+      chips.push(`<span class="pill">${st.resolution || ''} · ${st.connections ? (st.fps || 0) + '/' : ''}${o.fps} fps</span>`);
+      chips.push(`<span class="pill">${o.bg === 'transparent' ? 'Alpha ✓' : o.mode === 'screen' ? 'Opaque' : o.bg + ' key'}</span>`);
+    }
+    $('ch_' + o.id).innerHTML = chips.join('');
+    $('er_' + o.id).innerHTML = st.error && !/NDI runtime/.test(st.error) ? `<div class="err">${esc(st.error)}</div>` : '';
+  }
+  $('ndiErr').innerHTML = anyErr ? `<div class="err">⚠ ${esc(anyErr)} <button class="btn pri" id="getNdi">Get NDI Tools (free)</button></div>` : '';
+  if (anyErr) $('getNdi').onclick = () => api.open(S.ndiDownload);
+  const g = $('gpill');
+  g.className = 'pill' + (air ? ' air' : viewers ? ' on' : '');
+  g.innerHTML = `<i></i>${air ? 'ON AIR' : viewers ? viewers + ' receiver' + (viewers > 1 ? 's' : '') + ' connected' : anyErr ? 'NDI not installed' : 'Ready · waiting for a receiver'}`;
+
+  $('nets').innerHTML = S.networks.length ? S.networks.map(n => `<div class="net"><b>${esc(n.kind)}</b><span class="ip">${esc(n.address)}</span><span class="k">${esc(n.name)}</span>${S.ndiNetwork.adapters.length && !S.ndiNetwork.adapters.includes(n.address) ? '<span class="k">· not used</span>' : '<span class="pill on" style="margin-left:auto"><i></i>NDI</span>'}</div>`).join('')
+    : '<div class="err">This computer is not connected to a network.</div>';
+  const ad = $('adapter'), cur = S.ndiNetwork.adapters[0] || '';
+  ad.innerHTML = '<option value="">All networks (recommended)</option>' + S.networks.map(n => `<option value="${n.address}" ${n.address === cur ? 'selected' : ''}>${esc(n.kind)} — ${n.address}</option>`).join('');
+  if (document.activeElement !== $('disc')) $('disc').value = S.ndiNetwork.discovery || '';
+  if (document.activeElement !== $('groups')) $('groups').value = S.groups || '';
+  $('lan').classList.toggle('on', !!(S.bridge && S.bridge.lan));
+  $('login').classList.toggle('on', !!S.openAtLogin);
+  $('urls').innerHTML = S.bridge ? (S.bridge.lan ? 'Display URL for other computers: ' + S.bridge.lanUrls.map(u => `<code>${u}</code>`).join('') : `Display URL on this computer: <code>${S.bridge.local}/display</code>`) : '';
+  const L = S.license;
+  $('lic').innerHTML = L ? `<tr><td class="k">Status</td><td><span class="pill on"><i></i>Activated</span></td></tr><tr><td class="k">Licensed to</td><td>${esc(L.email || '—')}</td></tr><tr><td class="k">Key</td><td><code>${esc(L.key)}</code></td></tr><tr><td class="k">Computers</td><td>1 (this computer)</td></tr><tr><td class="k">Since</td><td>${new Date(L.activatedAt).toLocaleDateString()}</td></tr>` : '';
+  const st0 = (S.outputs.find(o => o.status && o.status.libPath) || {}).status || {};
+  $('about').innerHTML = `<tr><td class="k">Version</td><td>${esc(S.product)} ${esc(S.version)}</td></tr><tr><td class="k">NDI runtime</td><td>${st0.libPath ? esc((st0.ndiVersion || 'found') + ' — ' + st0.libPath) : 'not loaded'}</td></tr><tr><td class="k">Local server</td><td><code>${S.bridge ? S.bridge.local : '—'}</code></td></tr><tr><td class="k">Support</td><td>Text ${esc(S.support.phone)} · Zelle ${esc(S.support.phone)}</td></tr>`;
+  renderTab();
+}
+
+function renderTab() {
+  const o = S.outputs[0], name = esc(srcName(o));
+  const T = {
+    yolo: `<ol><li>YoloBox Ultra: <b>Add Source → NDI</b> (the NDI license must be active on the YoloBox).</li><li>Pick <b>${name}</b>.</li><li>Use it as an <b>overlay</b> on your camera — the background is transparent.</li></ol>`,
+    vmix: `<ol><li>vMix: <b>Add Input → NDI / Desktop Capture</b>.</li><li>Choose <b>${name}</b> → OK.</li><li>Put it on <b>Overlay 1</b> and leave it on. Alpha is kept automatically.</li></ol>`,
+    ecamm: `<ol><li>Ecamm Live finds NDI sources by itself: open the <b>camera list</b>.</li><li>Choose <b>${name}</b> and add it as a camera or overlay layer.</li><li>Prefer a browser overlay? Use the Widget URL <code>http://localhost:${S.bridge ? S.bridge.port : 7777}/display?app=ecamm</code>.</li></ol>`,
+    other: `<ol><li>OBS (with DistroAV), TriCaster, Wirecast, Livestream Studio, ProPresenter: add an <b>NDI source</b> → <b>${name}</b>.</li><li>Software without NDI: use a browser input with <code>${S.bridge ? S.bridge.local : ''}/display</code> (turn on “Web URL” for other computers).</li></ol>`,
+  };
+  $('tabBody').innerHTML = T[tab];
+}
+
+function buildStatic() {
+  $('tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; [...$('tabs').children].forEach(c => c.classList.toggle('on', c.dataset.t === t)); renderTab(); };
+  $('openPanel').onclick = () => api.openPanel();
+  $('saveNet').onclick = async () => { const r = await api.setNdiNetwork({ discovery: $('disc').value, adapters: $('adapter').value ? [$('adapter').value] : [] }); toast(r.ok ? 'Network settings saved' : r.error); };
+  $('saveGroups').onclick = async () => { await api.setGroups($('groups').value); toast('Groups saved'); };
+  $('lan').onclick = async () => { await api.setLan(!$('lan').classList.contains('on')); toast('Saved'); };
+  $('login').onclick = async () => { await api.setLogin(!$('login').classList.contains('on')); S.openAtLogin = !S.openAtLogin; render(); };
+  $('deact').onclick = () => api.deactivate();
+  $('ndiLink').onclick = e => { e.preventDefault(); api.open('https://ndi.video'); };
+}
+
+api.onStatus(s => { S = s; render(); });
+api.onToast(t => toast(t));
+api.status().then(s => { if (s) { S = s; render(); } });
+</script></body></html>

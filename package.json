@@ -1,0 +1,140 @@
+{
+  "name": "scripture-studio-ndi-pro",
+  "productName": "Scripture Studio NDI Pro",
+  "version": "1.0.0",
+  "description": "Bible verses, names and announcements as a transparent NDI source for YoloBox, vMix, Ecamm, OBS and any NDI switcher.",
+  "author": "David M · iStream Live <support@istreamlive.net>",
+  "homepage": "https://istreamlive.net",
+  "license": "SEE LICENSE IN EULA.txt",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:free": "electron . --free",
+    "test": "node --test test/core.test.js",
+    "dist:pro": "electron-builder --publish never",
+    "dist:free": "electron-builder --config build-free.json --publish never"
+  },
+  "dependencies": {
+    "koffi": "^2.9.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "net.istreamlive.scripturestudio.ndipro",
+    "productName": "Scripture Studio NDI Pro",
+    "copyright": "© 2026 David M · iStream Live",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "web/**/*",
+      "build/icon.png",
+      "build/icon-free.png",
+      "package.json",
+      "EULA.txt"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/koffi/**",
+      "src/ndi/**"
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "build/icon.png",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Scripture Studio NDI Pro sends your Bible verses to YoloBox, vMix, Ecamm and other NDI receivers on your network.",
+        "NSBonjourServices": [
+          "_ndi._tcp"
+        ],
+        "LSMinimumSystemVersion": "11.0"
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "Scripture-Studio-NDI-Pro-${version}-Mac.${ext}",
+      "extraResources": [
+        {
+          "from": "vendor/ndi/mac",
+          "to": "ndi",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ],
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "gatekeeperAssess": false,
+      "x64ArchFiles": "**/{koffi,ndi}/**"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false,
+      "artifactName": "Scripture-Studio-NDI-Pro-${version}-Windows-${arch}.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "vendor/ndi/win",
+          "to": "ndi",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Scripture Studio NDI Pro",
+      "artifactName": "Scripture-Studio-NDI-Pro-${version}-Windows-Setup.${ext}",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "afterPack": "build/afterPack.js",
+    "dmg": {
+      "title": "Scripture Studio NDI Pro",
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 410,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 560,
+        "height": 380
+      }
+    },
+    "extraResources": [
+      {
+        "from": "vendor/NDI-NOTICE.txt",
+        "to": "NDI-NOTICE.txt"
+      }
+    ]
+  },
+  "edition": "pro"
+}

@@ -1,0 +1,4 @@
+This application uses the NDI® runtime.
+NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video
+The NDI runtime files are included under the NDI SDK license and are not covered
+by the Scripture Studio license. They may only be used by this application.

@@ -1,0 +1,73 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' file: data:">
+<title>Activate — Scripture Studio NDI Pro</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;color:#eef0f6;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center;
+background:radial-gradient(600px 400px at 10% 0%,rgba(124,92,255,.35),transparent 60%),radial-gradient(600px 400px at 100% 100%,rgba(34,211,238,.25),transparent 60%),#0b0d14}
+.card{width:480px;text-align:center;padding:10px 8px}
+.icon{width:96px;height:96px;filter:drop-shadow(0 14px 30px rgba(124,92,255,.5))}
+h1{font-size:28px;font-weight:900;letter-spacing:-.02em;margin-top:12px}
+.sub{color:#a6acbd;font-size:15px;margin-top:6px;line-height:1.5}
+.feat{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:16px 0 22px}
+.feat span{font-size:12px;font-weight:700;padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+label{display:block;text-align:left;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#a6acbd;margin-bottom:8px}
+input{width:100%;padding:14px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:#12151e;color:#fff;font:600 16px "SF Mono",Consolas,monospace;letter-spacing:.04em;outline:none;text-transform:uppercase}
+input:focus{border-color:#7c5cff;box-shadow:0 0 0 4px rgba(124,92,255,.25)}
+button{width:100%;margin-top:12px;padding:14px;border:0;border-radius:12px;font:800 16px Inter,sans-serif;cursor:pointer;color:#fff}
+.primary{background:linear-gradient(135deg,#7c5cff,#22d3ee);box-shadow:0 10px 30px rgba(124,92,255,.35)}
+.primary:disabled{opacity:.6;cursor:wait}
+.buy{background:transparent;border:1px solid rgba(255,157,0,.55);color:#ffb648}
+.buy b{color:#fff}
+.msg{min-height:22px;margin-top:12px;font-size:14px;font-weight:600}
+.msg.err{color:#ff6b81}.msg.ok{color:#4ade80}
+.help{margin-top:16px;font-size:12.5px;color:#7f8595;line-height:1.6}
+.help a{color:#a5b4fc;cursor:pointer;text-decoration:underline}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes s{to{transform:rotate(360deg)}}
+</style></head><body>
+<div class="card">
+  <img class="icon" src="../../build/icon.png" alt="">
+  <h1 id="ttl">Scripture Studio NDI Pro</h1>
+  <div class="sub" id="sub">Send Bible verses, names and announcements to YoloBox, vMix, Ecamm, OBS and any NDI® switcher on your network.</div>
+  <div class="feat" id="feat"><span>Transparent NDI</span><span>Up to 4K · 60 fps</span><span>Tally</span><span>2 outputs</span><span>Mac &amp; Windows</span></div>
+  <label for="key" id="klbl">License key</label>
+  <input id="key" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" autocomplete="off" spellcheck="false">
+  <button class="primary" id="go">Activate</button>
+  <div class="msg" id="msg"></div>
+  <button class="buy" id="buy">Don't have a key? <b>Buy a license — $29</b></button>
+  <div class="help"><span id="hlp">Your key is in the Gumroad receipt email after purchase (also in your Gumroad Library).</span><br>
+  Need help? Text <b id="ph">619-358-5862</b> · <a id="site">iStreamLive.net</a></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const api = window.pro;
+const params = new URLSearchParams(location.search);
+if (params.get('reason')) { $('msg').textContent = params.get('reason'); $('msg').className = 'msg err'; }
+api.info().then(i => {
+  $('ph').textContent = i.support.phone; $('site').onclick = () => api.open(i.support.website);
+  if (i.edition === 'free') {          // Scripture Studio (free): unlocked by Buy Me a Coffee
+    document.title = 'Unlock — Scripture Studio';
+    document.querySelector('.icon').src = '../../build/icon-free.png';
+    $('ttl').textContent = 'Scripture Studio';
+    $('sub').innerHTML = 'Bible verses, songs, pictures and timers for your projector, OBS, vMix and Ecamm.<br><b style="color:#ffd27a">Buy me a coffee to unlock it on this computer.</b>';
+    $('feat').innerHTML = '<span>Projector</span><span>OBS · vMix · Ecamm</span><span>Songs</span><span>Timers</span><span>Mac &amp; Windows</span>';
+    $('klbl').textContent = 'Unlock code';
+    $('key').placeholder = 'SS-XXXX-XXXX-XXXX';
+    $('buy').innerHTML = '☕ No code yet? <b>Buy me a coffee</b>';
+    $('hlp').innerHTML = 'After your coffee, check your email: click <b>Activate</b> there (one click), or paste the unlock code here.<br>One code works on one computer.';
+  }
+});
+$('buy').onclick = () => api.buy();
+async function go() {
+  const k = $('key').value.trim();
+  if (!k) { $('key').focus(); return; }
+  $('go').disabled = true; $('go').innerHTML = '<span class="spin"></span>Checking your key…'; $('msg').textContent = ''; $('msg').className = 'msg';
+  const r = await api.activate(k);
+  if (r.ok) { $('msg').textContent = '✓ Unlocked — thank you for supporting Scripture Studio!'; $('msg').className = 'msg ok'; $('go').textContent = 'Starting…'; }
+  else { $('msg').textContent = r.reason; $('msg').className = 'msg err'; $('go').disabled = false; $('go').textContent = 'Activate'; }
+}
+$('go').onclick = go;
+$('key').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+$('key').focus();
+</script></body></html>

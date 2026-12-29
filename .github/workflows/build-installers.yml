@@ -1,0 +1,119 @@
+# Builds the installers for Mac and Windows in the cloud — no Terminal needed.
+# On GitHub: Actions → "Build installers" → Run workflow. When it finishes (about 15 minutes),
+# open the run and download "Mac installers" and "Windows installers" at the bottom.
+name: Build installers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['*.html', '*.txt', '*.command', '*.bat', '*.pl', '*.ps1', 'coffee-server/**']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install build tools
+        run: npm install --no-audit --no-fund
+
+      - name: Run the tests
+        run: npm test
+
+      # The NDI engine goes inside the Pro app, so buyers don't have to install NDI Tools.
+      - name: Get the NDI runtime (Mac)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          curl -fsSL -o ndi.pkg "https://downloads.ndi.tv/SDK/NDI_SDK_Mac/Install_NDI_SDK_v6_Apple.pkg" || curl -fsSL -o ndi.pkg "http://ndi.link/NDIRedistV6Apple"
+          pkgutil --expand-full ndi.pkg ndi-x
+          LIB=$(find ndi-x -name 'libndi.dylib' -path '*macOS*' | head -n1)
+          [ -z "$LIB" ] && LIB=$(find ndi-x -name 'libndi.dylib' | head -n1)
+          cp "$LIB" vendor/ndi/mac/libndi.dylib
+          ls -la vendor/ndi/mac
+
+      - name: Get the NDI runtime (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          try { Invoke-WebRequest -Uri "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe" -OutFile ndi-sdk.exe }
+          catch { Invoke-WebRequest -Uri "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20Runtime.exe" -OutFile ndi-sdk.exe }
+          Start-Process -Wait -FilePath .\ndi-sdk.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-'
+          $dll = Get-ChildItem "C:\Program Files\NDI" -Recurse -Filter "Processing.NDI.Lib.x64.dll" | Select-Object -First 1
+          Copy-Item $dll.FullName vendor\ndi\win\Processing.NDI.Lib.x64.dll
+          Get-ChildItem vendor\ndi\win
+
+      # Signing: when the secrets below are added on GitHub (Settings → Secrets and variables → Actions),
+      # the apps are signed so they open with no warnings. Without them, the apps still build (unsigned).
+      - name: Build both apps
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZ_PUBLISHER: ${{ secrets.AZURE_PUBLISHER_NAME }}
+          AZ_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZ_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZ_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+        run: |
+          FLAGS=()
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            if [ -n "$CSC_LINK" ]; then
+              echo "Signing with your Apple Developer ID and notarizing with Apple"
+              FLAGS+=(-c.mac.hardenedRuntime=true)
+              [ -n "$APPLE_ID" ] && FLAGS+=(-c.mac.notarize=true)
+            else
+              echo "No Apple Developer ID yet: building unsigned (ad-hoc)"; unset CSC_LINK CSC_KEY_PASSWORD
+              export CSC_IDENTITY_AUTO_DISCOVERY=false
+            fi
+          fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            if [ -n "$AZURE_CLIENT_ID" ]; then
+              echo "Signing with Azure Artifact Signing"
+              FLAGS+=("-c.win.azureSignOptions.publisherName=$AZ_PUBLISHER" "-c.win.azureSignOptions.endpoint=$AZ_ENDPOINT"
+                      "-c.win.azureSignOptions.codeSigningAccountName=$AZ_ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$AZ_PROFILE")
+            else
+              echo "No Windows signing yet: building unsigned"
+            fi
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
+          npx electron-builder --config build-free.json --publish never "${FLAGS[@]}"
+          npx electron-builder --publish never "${FLAGS[@]}"
+
+      - name: Mac installers
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mac installers
+          retention-days: 5
+          path: |
+            HOW-TO-INSTALL.txt
+            dist-free/*.dmg
+            dist/*.dmg
+
+      - name: Windows installers
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows installers
+          retention-days: 5
+          path: |
+            HOW-TO-INSTALL.txt
+            dist-free/*Setup.exe
+            dist/*Setup.exe

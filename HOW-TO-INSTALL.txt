@@ -1,0 +1,24 @@
+SCRIPTURE STUDIO NDI PRO — HOW TO INSTALL
+Made by David M · © 2026 iStream Live
+
+MAC (one file for every Mac — Intel and Apple M1/M2/M3/M4)
+1. Double-click  Scripture-Studio-NDI-Pro-…-Mac.dmg
+2. Drag  Scripture Studio NDI Pro  onto the  Applications  folder.
+3. Open Applications and double-click  Scripture Studio NDI Pro.
+   If the Mac says it "can't be opened" / "could not verify":
+   → Apple menu → System Settings → Privacy & Security → scroll down → "Open Anyway" → Open.
+   (Only the first time. This message goes away once the app is signed with an Apple Developer ID.)
+4. When asked to "find devices on your local network" or "accept incoming connections", click ALLOW.
+   This is how YoloBox, vMix and OBS see the NDI picture.
+
+WINDOWS 10 / 11
+1. Double-click  Scripture-Studio-NDI-Pro-…-Windows-Setup.exe
+   It installs by itself and opens the app — no questions, no settings.
+   If a blue "Windows protected your PC" box appears: click  More info  →  Run anyway.
+   (Only the first time. It goes away once the app is signed.)
+2. When Windows Firewall asks, tick  Private networks  and click  Allow access.
+
+THEN
+• Open "NDI Output" and turn on an output (Lower third or Full screen, 1080p 30).
+• On YoloBox Ultra: Add Video Source → NDI → Scripture Studio.
+• Help: text 619-358-5862 · istreamlive.net

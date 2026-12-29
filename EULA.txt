@@ -1,0 +1,19 @@
+SCRIPTURE STUDIO NDI PRO — END USER LICENSE AGREEMENT
+© 2026 David M · iStream Live (istreamlive.net). All rights reserved.
+
+1. License. Your purchase gives you a personal, non-transferable license to install and use
+   Scripture Studio NDI Pro for your own church, ministry or organization on ONE computer.
+   Replaced your computer? Contact support and the key will be moved to the new one.
+2. Do not share your key or redistribute the installer. Shared keys may be disabled.
+   When the app is activated, or an activation is refused, it sends the seller your purchase
+   email, the computer's name, its operating system and the app version, to prevent sharing.
+3. Refunds are handled through Gumroad. A refunded or disputed purchase deactivates the key.
+4. The software is provided "as is", without warranty of any kind. The author is not liable for
+   any damages from its use, including during live services or broadcasts. Test before going live.
+5. Bible texts you download inside the app come from public sources and remain under their own
+   licenses.
+6. NDI® is a registered trademark of Vizrt NDI AB. The NDI runtime is free software from
+   ndi.video and is installed separately under its own license.
+7. Electron (MIT License) and koffi (MIT License) are used inside this app.
+
+Support: text 619-358-5862 · istreamlive.net
