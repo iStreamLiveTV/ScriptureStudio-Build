@@ -337,3 +337,18 @@ test('NDI output in its own process: survives a crash of the NDI process and res
   await out.stop();
   assert.strictEqual(out.host, null);
 });
+
+test("owner key unlocks the free app offline", async (t0) => {
+  const OWN = process.env.SS_OWNER_CODE; if (!OWN) { t0.skip('set SS_OWNER_CODE to test the owner key'); return; }
+  const { Coffee } = require('../src/coffee');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'own-'));
+  const cfg = { version: '1.0.0', coffee: { serverUrl: 'https://x/exec', recheckDays: 14, offlineGraceDays: 60 } };
+  let calls = 0; const fetch = async () => { calls++; throw new Error('offline'); };
+  let t = Date.now();
+  const c = new Coffee({ dir, config: cfg, fetch, machine: 'm1', now: () => t });
+  assert.strictEqual((await c.activate(OWN.toLowerCase())).ok, true);
+  t += 400 * 86400000;
+  assert.strictEqual((await c.check()).state, 'active');
+  assert.strictEqual(calls, 0, 'never needs the server');
+  assert.strictEqual((await c.activate(OWN.slice(0, -1) + 'X')).ok, false);
+});
