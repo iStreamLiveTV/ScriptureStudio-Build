@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "start:free": "electron . --free",
-    "test": "node --test test/core.test.js",
+    "test": "node --test --test-timeout=60000 --test-force-exit test/core.test.js",
     "dist:pro": "electron-builder --publish never",
     "dist:free": "electron-builder --config build-free.json --publish never"
   },

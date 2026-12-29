@@ -28,6 +28,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Run the tests
+        timeout-minutes: 5
         run: npm test
 
       # The NDI engine goes inside the Pro app, so buyers don't have to install NDI Tools.
