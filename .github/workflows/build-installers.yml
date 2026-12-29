@@ -34,6 +34,7 @@ jobs:
       - name: Get the NDI runtime (Mac)
         if: runner.os == 'macOS'
         continue-on-error: true
+        timeout-minutes: 8
         run: |
           curl -fsSL -o ndi.pkg "https://downloads.ndi.tv/SDK/NDI_SDK_Mac/Install_NDI_SDK_v6_Apple.pkg" || curl -fsSL -o ndi.pkg "http://ndi.link/NDIRedistV6Apple"
           pkgutil --expand-full ndi.pkg ndi-x
@@ -45,12 +46,14 @@ jobs:
       - name: Get the NDI runtime (Windows)
         if: runner.os == 'Windows'
         continue-on-error: true
+        timeout-minutes: 8
         shell: pwsh
         run: |
-          try { Invoke-WebRequest -Uri "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe" -OutFile ndi-sdk.exe }
-          catch { Invoke-WebRequest -Uri "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20Runtime.exe" -OutFile ndi-sdk.exe }
-          Start-Process -Wait -FilePath .\ndi-sdk.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-'
-          $dll = Get-ChildItem "C:\Program Files\NDI" -Recurse -Filter "Processing.NDI.Lib.x64.dll" | Select-Object -First 1
+          choco install innoextract -y --no-progress | Out-Null
+          try { Invoke-WebRequest -Uri "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20Runtime.exe" -OutFile ndi.exe }
+          catch { Invoke-WebRequest -Uri "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe" -OutFile ndi.exe }
+          innoextract -e -s -d ndi-x ndi.exe
+          $dll = Get-ChildItem ndi-x -Recurse -Filter "Processing.NDI.Lib.x64.dll" | Select-Object -First 1
           Copy-Item $dll.FullName vendor\ndi\win\Processing.NDI.Lib.x64.dll
           Get-ChildItem vendor\ndi\win
 
