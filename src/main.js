@@ -129,7 +129,37 @@ async function startAppInner(lic) {
   if (config.edition !== 'free') openConsole(); else if (settings.data.showPanelOnStart === false) openPanel();
   setInterval(() => { pushStatus(); updateKeepAwake(); }, 1000);
   if (lic && lic.warning) consoleWin?.webContents.once('did-finish-load', () => consoleWin.webContents.send('toast', lic.warning));
+  setTimeout(checkForUpdate, 8000); setInterval(checkForUpdate, 6 * 3600 * 1000);
 }
+
+// ───────────────────────── updates ─────────────────────────
+// Asks the coffee server which version is newest. If it is newer, offers a one-click download:
+// the server checks this computer's unlock code and gives a fresh one-time download link.
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; } return 0; };
+let updateAsking = false;
+async function checkForUpdate(manual) {
+  const server = config.coffee && config.coffee.serverUrl;
+  if (!server || updateAsking) return;
+  try {
+    const r = await net.fetch(server + '?api=version&edition=' + config.edition + '&v=' + config.version, { cache: 'no-store' });
+    const j = await r.json();
+    const latest = j && (config.edition === 'free' ? j.free : j.pro) || (j && j.version);
+    if (!latest || cmpVer(latest, config.version) <= 0) { if (manual === true) dialog.showMessageBox(panelWin || consoleWin, { type: 'info', message: `You have the newest version (${config.version}).` }); return; }
+    if (manual !== true && settings.data.skipVersion === latest) return;
+    let code = '';
+    try { const d = license && license.load && license.load(); if (d && d.code && !d.owner) code = d.code; } catch { /* none */ }
+    updateAsking = true;
+    const res = await dialog.showMessageBox(panelWin || consoleWin, {
+      type: 'info', buttons: ['Download update', 'Later', 'Skip this version'], defaultId: 0, cancelId: 1,
+      message: `${config.productName} ${latest} is ready`,
+      detail: (j.notes ? j.notes + '\n\n' : '') + 'Install it over this one — your songs, pictures, videos, settings and unlock code stay.',
+    });
+    updateAsking = false;
+    if (res.response === 0) shell.openExternal(server + '?u=' + encodeURIComponent(code) + '&ed=' + config.edition);
+    if (res.response === 2) { settings.data.skipVersion = latest; settings.save(); }
+  } catch (e) { updateAsking = false; if (manual === true) dialog.showMessageBox(panelWin || consoleWin, { type: 'info', message: 'Could not check for updates. Check the internet and try again.' }); }
+}
+
 
 function base() { return `http://127.0.0.1:${bridge.port}`; }
 function displayUrl(s) {
@@ -263,6 +293,7 @@ function buildMenu() {
     ] },
     { role: 'help', submenu: [
       ...(config.edition === 'free' ? [{ label: 'Get Scripture Studio NDI Pro', click: () => shell.openExternal(config.gumroad.buyUrl) }] : []),
+      { label: 'Check for updates…', click: () => checkForUpdate(true) },
       { label: 'iStream Live website', click: () => shell.openExternal(config.support.website) },
     ] },
   ]));
