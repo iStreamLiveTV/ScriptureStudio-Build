@@ -8,7 +8,7 @@ const path = require('path');
 const TYPES = {
   html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', png: 'image/png',
   jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', json: 'application/json',
-  txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', ico: 'image/x-icon', xml: 'application/xml',
+  txt: 'text/plain; charset=utf-8', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', gif: 'image/gif', woff2: 'font/woff2', ico: 'image/x-icon', xml: 'application/xml',
 };
 
 function isLocal(addr) {
@@ -101,7 +101,7 @@ class Bridge {
     const local = isLocal(req.socket.remoteAddress);
 
     if (req.method === 'OPTIONS') {
-      return this._send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type' });
+      return this._send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type, Range' });
     }
 
     if (p === '/api/state') {
@@ -119,6 +119,27 @@ class Bridge {
       const since = Number(u.searchParams.get('since') || 0) || 0;
       if (!this.state || since >= this.seq) return this._send(res, 204, 'text/plain', '');
       return this._send(res, 200, 'application/json; charset=utf-8', this.state, { 'X-Seq': String(this.seq) });
+    }
+
+    if (p === '/api/videos') {
+      // The video library list (names, order, thumbnails). The files themselves live in media/.
+      if (!this.dataDir) return this._send(res, 404, 'text/plain', 'No storage');
+      if (!local) return this._send(res, 403, 'text/plain', 'Forbidden');
+      const file = path.join(this.dataDir, 'videos.json');
+      if (req.method === 'POST') {
+        const chunks = []; let size = 0;
+        req.on('data', c => { size += c.length; if (size > 50_000_000) { req.destroy(); return; } chunks.push(c); });
+        req.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          try { const j = JSON.parse(body); if (!Array.isArray(j.videos)) throw new Error('no list'); }
+          catch { return this._send(res, 400, 'text/plain', 'Bad data'); }
+          try { fs.mkdirSync(this.dataDir, { recursive: true }); fs.writeFileSync(file + '.tmp', body); fs.renameSync(file + '.tmp', file); this._send(res, 200, 'application/json', '{"ok":true}'); }
+          catch (e) { this._send(res, 500, 'text/plain', 'Cannot save: ' + e.message); }
+        });
+        return;
+      }
+      fs.readFile(file, 'utf8', (err, data) => this._send(res, 200, 'application/json; charset=utf-8', err ? '{"videos":[]}' : data));
+      return;
     }
 
     if (p === '/api/songs') {
@@ -152,35 +173,57 @@ class Bridge {
     }
 
     if (p === '/api/media') {
-      // Pictures from the panel, so other displays (another browser, vMix, other computers) can load them.
+      // Pictures and videos from the panel, so other displays (another browser, vMix, OBS, other computers) can load them.
       if (!this.dataDir) return this._send(res, 404, 'text/plain', 'No storage');
       const id = u.searchParams.get('id') || '';
       if (!/^[\w-]{4,64}$/.test(id)) return this._send(res, 400, 'text/plain', 'Bad id');
       const dir = path.join(this.dataDir, 'media');
-      const exts = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+      const exts = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4' };
+      const removeOthers = keep => { for (const e of Object.keys(exts)) if (e !== keep) { try { fs.unlinkSync(path.join(dir, `${id}.${e}`)); } catch { /* none */ } } };
       if (req.method === 'POST' || req.method === 'DELETE') {
         if (!local) return this._send(res, 403, 'text/plain', 'Forbidden');
-        if (req.method === 'DELETE') { for (const e of Object.keys(exts)) { try { fs.unlinkSync(path.join(dir, `${id}.${e}`)); } catch { /* none */ } } return this._send(res, 200, 'application/json', '{"ok":true}'); }
-        const chunks = []; let size = 0;
-        req.on('data', c => { size += c.length; if (size > 40_000_000) { req.destroy(); return; } chunks.push(c); });
-        req.on('end', () => {
-          const buf = Buffer.concat(chunks);
-          if (!buf.length) return this._send(res, 400, 'text/plain', 'Empty');
-          const ct = String(req.headers['content-type'] || '');
-          const ext = /png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg';
-          try {
-            fs.mkdirSync(dir, { recursive: true });
-            for (const e of Object.keys(exts)) if (e !== ext) { try { fs.unlinkSync(path.join(dir, `${id}.${e}`)); } catch { /* none */ } }
-            const f = path.join(dir, `${id}.${ext}`);
-            fs.writeFileSync(f + '.tmp', buf); fs.renameSync(f + '.tmp', f);
-            this._send(res, 200, 'application/json', '{"ok":true}');
-          } catch (e) { this._send(res, 500, 'text/plain', 'Cannot save: ' + e.message); }
+        if (req.method === 'DELETE') { removeOthers(''); return this._send(res, 200, 'application/json', '{"ok":true}'); }
+        const ct = String(req.headers['content-type'] || '').toLowerCase();
+        const ext = /png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : /gif/.test(ct) ? 'gif' : /quicktime/.test(ct) ? 'mov' : /webm/.test(ct) ? 'webm' : /video|mp4/.test(ct) ? 'mp4' : 'jpg';
+        const isVideo = /^(mp4|mov|webm)$/.test(ext);
+        const limit = isVideo || ext === 'gif' ? 8_000_000_000 : 40_000_000;
+        // Stream straight to disk: videos can be several gigabytes.
+        let f, tmp, out;
+        try { fs.mkdirSync(dir, { recursive: true }); f = path.join(dir, `${id}.${ext}`); tmp = f + '.part'; out = fs.createWriteStream(tmp); }
+        catch (e) { return this._send(res, 500, 'text/plain', 'Cannot save: ' + e.message); }
+        let size = 0, failed = false;
+        const fail = (code, text) => { if (failed) return; failed = true; try { out.destroy(); fs.unlinkSync(tmp); } catch { /* gone */ } this._send(res, code, 'text/plain', text); };
+        req.on('data', c => { size += c.length; if (size > limit) { fail(413, 'Too big'); req.destroy(); } });
+        req.on('error', () => fail(400, 'Upload stopped'));
+        out.on('error', e => fail(500, 'Cannot save: ' + e.message));
+        out.on('finish', () => {
+          if (failed) return;
+          if (!size) return fail(400, 'Empty');
+          try { removeOthers(ext); fs.renameSync(tmp, f); this._send(res, 200, 'application/json', '{"ok":true}'); }
+          catch (e) { fail(500, 'Cannot save: ' + e.message); }
         });
+        req.pipe(out);
         return;
       }
       for (const e of Object.keys(exts)) {
         const f = path.join(dir, `${id}.${e}`);
-        if (fs.existsSync(f)) return fs.readFile(f, (err, data) => err ? this._send(res, 404, 'text/plain', 'Not found') : this._send(res, 200, exts[e], req.method === 'HEAD' ? '' : data));
+        let st; try { st = fs.statSync(f); } catch { continue; }
+        const type = exts[e], total = st.size;
+        const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+        const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
+        if (range && total > 0) {
+          let start = range[1] === '' ? Math.max(0, total - Number(range[2] || 0)) : Number(range[1]);
+          let end = range[1] !== '' && range[2] !== '' ? Number(range[2]) : total - 1;
+          if (range[1] === '' && range[2] === '') { start = 0; end = total - 1; }
+          end = Math.min(end, total - 1);
+          if (!(start <= end) || start >= total) { res.writeHead(416, Object.assign(base, { 'Content-Range': `bytes */${total}` })); return res.end(); }
+          res.writeHead(206, Object.assign(base, { 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': end - start + 1 }));
+          if (req.method === 'HEAD') return res.end();
+          return fs.createReadStream(f, { start, end }).on('error', () => res.destroy()).pipe(res);
+        }
+        res.writeHead(200, Object.assign(base, { 'Content-Length': total }));
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
       }
       return this._send(res, 404, 'text/plain', 'Not found');
     }

@@ -565,16 +565,35 @@
   #imgLayer .pic.lt.sz-m img { max-height: 320px; }
   #imgLayer .pic.lt.sz-l img { max-height: 430px; }
   .tk-bottom #imgLayer .pic.lt { bottom: 128px; }
+  /* ---------- videos (MP4 / MOV / GIF) ---------- */
+  #vidLayer { position: absolute; inset: 0; pointer-events: none; }
+  #vidCorner { position: absolute; inset: 0; z-index: 28; pointer-events: none; }
+  .vid { position: absolute; opacity: 0; transition: opacity calc(.6s * var(--spd)) ease, transform calc(.6s * var(--spd)) cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+  .vid.on { opacity: 1; }
+  .vid video, .vid img { display: block; width: 100%; height: 100%; }
+  .vid.full { inset: 0; background: #000; }
+  .vid.full.fill video, .vid.full.fill img { object-fit: cover; }
+  .vid.full.fit video, .vid.full.fit img { object-fit: contain; }
+  .vid.corner { border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.55), 0 0 0 2px rgba(255,255,255,.14); background: #000; transform: scale(.92); }
+  .vid.corner.on { transform: none; }
+  .vid.corner video, .vid.corner img { object-fit: cover; }
+  .vid.corner.sz-s { width: 420px; height: 236px; } .vid.corner.sz-m { width: 600px; height: 338px; } .vid.corner.sz-l { width: 800px; height: 450px; }
+  .vid.corner.br { right: 44px; bottom: 44px; } .vid.corner.bl { left: 44px; bottom: 44px; }
+  .vid.corner.tr { right: 44px; top: 44px; } .vid.corner.tl { left: 44px; top: 44px; }
+  .tk-bottom .vid.corner.br, .tk-bottom .vid.corner.bl { bottom: 128px; }
+  .tk-top .vid.corner.tr, .tk-top .vid.corner.tl { top: 128px; }
 </style>
 </head>
 <body>
 <div id="viewport">
   <div id="stage">
     <div id="fullbg"></div>
+    <div id="vidLayer"></div>
     <div id="imgLayer"></div>
     <div id="timerLayer"></div>
     <div id="scrim" class="bottom"></div>
     <div id="slot"></div>
+    <div id="vidCorner"></div>
     <div id="ticker" class="bottom"><div class="tk-label"></div><div class="tk-track"><div class="tk-move"></div></div></div>
   </div>
 </div>
@@ -1226,6 +1245,104 @@
   }
   function hideImage() { picTok++; picCur = null; fadePics(null); }
 
+
+  // ---------- videos: the panel says which video, where it is (position + clock) and how it loops ----------
+  const vidLayer = document.getElementById('vidLayer'), vidCorner = document.getElementById('vidCorner');
+  const vidUrls = new Map();
+  let vidCur = null, vidTok = 0, vidState = null;
+  async function vidUrl(v) {
+    if (vidUrls.has(v.id)) return vidUrls.get(v.id);
+    let u = '';
+    const db = await mediaDb();
+    if (db) u = await new Promise(res => { try { const q = db.transaction('blobs').objectStore('blobs').get(v.id); q.onsuccess = () => res(q.result && q.result.blob ? URL.createObjectURL(q.result.blob) : ''); q.onerror = () => res(''); } catch (e) { res(''); } });
+    if (!u) u = v.src || '';
+    if (u) vidUrls.set(v.id, u);
+    return u;
+  }
+  function vidView(v) {
+    // projector + "NDI Screen" follow the projector choice; OBS, vMix, Ecamm and NDI follow the stream choice
+    const proj = OUT === 'projector' || OUT === 'ndiscreen';
+    const r = outRule();
+    if (r.videos === 'off') return 'off';
+    if (r.videos === 'full' || r.videos === 'corner') return r.videos;
+    return (proj ? v.projView : v.streamView) || (proj ? 'full' : 'corner');
+  }
+  function vidWantsSound(v) {
+    if (MONITOR || APP === 'preview' || !v.sound || v.sound === 'off') return false;
+    const proj = OUT === 'projector';
+    return v.sound === 'all' || (v.sound === 'projector' ? proj : !proj && OUT !== 'ndiscreen');
+  }
+  function vidTarget(v) {
+    // where the video should be right now, in seconds
+    let t = v.pos || 0;
+    if (v.playing) t += Math.max(0, (Date.now() - (v.at || Date.now())) / 1000);
+    if (v.dur > 0) t = v.loop === 'one' ? t % v.dur : Math.min(t, Math.max(0, v.dur - 0.05));
+    return t;
+  }
+  function hideVideo() {
+    vidTok++; vidState = null;
+    const old = vidCur; vidCur = null;
+    if (old) { old.el.classList.remove('on'); setTimeout(() => { const m = old.el.querySelector('video'); if (m) { m.pause(); m.removeAttribute('src'); m.load(); } old.el.remove(); }, 750 / (style.speed || 1)); }
+  }
+  async function renderVideo(v) {
+    if (!v || !v.id || !v.visible) { hideVideo(); return; }
+    const view = vidView(v);
+    if (view === 'off') { hideVideo(); return; }
+    const sig = [v.id, v.play, view, v.fit || 'auto', v.corner || 'br', v.size || 'm'].join('|');
+    vidState = v;
+    if (vidCur && vidCur.sig === sig) { vidSync(); return; }
+    const tok = ++vidTok;
+    const url = await vidUrl(v);
+    if (tok !== vidTok) return;
+    if (!url) { statusEl.textContent = 'video not found on this computer — start the Bridge'; return; }
+    const el = document.createElement('div');
+    let cls = 'vid ' + (view === 'full' ? 'full ' : 'corner sz-' + (v.size || 'm') + ' ' + (v.corner || 'br'));
+    if (view === 'full') {
+      const fit = v.fit || 'auto';
+      const R = 16 / 9, r = (v.w || 16) / Math.max(1, v.h || 9);
+      cls += fit === 'fill' || (fit === 'auto' && Math.abs(Math.log(r / R)) < 0.18) ? ' fill' : ' fit';
+    }
+    el.className = cls;
+    let media;
+    if (v.kind === 'gif') { media = new Image(); media.alt = ''; media.src = url; }
+    else {
+      media = document.createElement('video');
+      media.playsInline = true; media.preload = 'auto'; media.muted = true; media.loop = v.loop === 'one';
+      media.disablePictureInPicture = true;
+      media.src = url;
+      media.addEventListener('error', () => { if (tok === vidTok) statusEl.textContent = 'this video cannot play here — export it as MP4 (H.264)'; });
+      media.addEventListener('loadedmetadata', () => { if (tok === vidTok) vidSync(true); });
+    }
+    el.appendChild(media);
+    (view === 'full' ? vidLayer : vidCorner).appendChild(el);
+    const prev = vidCur;
+    vidCur = { el, sig, media };
+    if (prev) { prev.el.classList.remove('on'); setTimeout(() => { const m = prev.el.querySelector('video'); if (m) { m.pause(); m.removeAttribute('src'); m.load(); } prev.el.remove(); }, 750 / (style.speed || 1)); }
+    void el.offsetWidth; el.classList.add('on');
+    vidSync(true);
+  }
+  function vidSync(force) {
+    const v = vidState; if (!v || !vidCur) return;
+    const m = vidCur.media; if (!m || m.tagName !== 'VIDEO') return;
+    m.loop = v.loop === 'one';
+    const sound = vidWantsSound(v);
+    m.volume = Math.max(0, Math.min(1, v.volume == null ? 1 : v.volume));
+    if (m.readyState >= 1) {
+      const want = vidTarget(v);
+      const drift = Math.abs(m.currentTime - want);
+      const wrap = v.loop === 'one' && v.dur > 0 && Math.abs(drift - v.dur) < 0.5;
+      if ((force || drift > (v.playing ? 0.45 : 0.08)) && !wrap) { try { m.currentTime = want; } catch (e) {} }
+    }
+    if (v.playing) {
+      if (m.paused) {
+        m.muted = !sound;
+        const p = m.play();
+        if (p && p.catch) p.catch(() => { m.muted = true; m.play().catch(() => {}); });   // no sound allowed yet → play silently
+      } else if (m.muted === sound) { m.muted = !sound; if (!sound) {} }
+    } else if (!m.paused) m.pause();
+  }
+  setInterval(() => vidSync(false), 1000);
+
   // ---------- countdown show: corner → big screen → neon circle → 10 s → celebration ----------
   const showCorner = document.createElement('div'); showCorner.id = 'showCorner';
   showCorner.innerHTML = '<div class="sc-badge"></div><div class="sc-mid"><div class="sc-t"></div><div class="sc-time"></div></div><div class="sc-now">Now<b></b></div>';
@@ -1382,6 +1499,7 @@
     state = newState;
     if (!same || styleChanged) render();
     renderTicker(msg.ticker);
+    renderVideo(msg.video || null);
   }
 
   // ---------- ticker ----------

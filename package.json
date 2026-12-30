@@ -1,7 +1,7 @@
 {
   "name": "scripture-studio-ndi-pro",
   "productName": "Scripture Studio NDI Pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bible verses, names and announcements as a transparent NDI source for YoloBox, vMix, Ecamm, OBS and any NDI switcher.",
   "author": "David M · iStream Live <support@istreamlive.net>",
   "homepage": "https://istreamlive.net",

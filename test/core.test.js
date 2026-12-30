@@ -352,3 +352,32 @@ test("owner key unlocks the free app offline", async (t0) => {
   assert.strictEqual(calls, 0, 'never needs the server');
   assert.strictEqual((await c.activate(OWN.slice(0, -1) + 'X')).ok, false);
 });
+
+test('bridge: videos are saved to the library folder and play with seeking (Range)', async () => {
+  const dataDir = tmp();
+  const b = new Bridge({ webRoot: path.join(__dirname, '..', 'web'), firstPort: 39830, lastPort: 39850, dataDir });
+  const port = await b.start();
+  const raw = (method, p, headers, body) => new Promise((res, rej) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: headers || {} }, x => {
+      const c = []; x.on('data', d => c.push(d)); x.on('end', () => res({ status: x.statusCode, headers: x.headers, body: Buffer.concat(c) }));
+    });
+    r.on('error', rej); if (body) r.write(body); r.end();
+  });
+  try {
+    const video = Buffer.alloc(3_000_000); for (let i = 0; i < video.length; i++) video[i] = i % 251;
+    let r = await raw('POST', '/api/media?id=vid_test1', { 'Content-Type': 'video/quicktime', 'Content-Length': video.length }, video);
+    assert.strictEqual(r.status, 200);
+    assert.ok(fs.existsSync(path.join(dataDir, 'media', 'vid_test1.mov')), 'kept in the app library, not the original folder');
+    r = await raw('GET', '/api/media?id=vid_test1');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.headers['content-type'], 'video/quicktime'); assert.strictEqual(r.body.length, video.length);
+    r = await raw('GET', '/api/media?id=vid_test1', { Range: 'bytes=1000-1999' });
+    assert.strictEqual(r.status, 206); assert.strictEqual(r.headers['content-range'], `bytes 1000-1999/${video.length}`);
+    assert.ok(r.body.equals(video.subarray(1000, 2000)), 'seeking returns the right bytes');
+    r = await raw('GET', '/api/media?id=vid_test1', { Range: `bytes=${video.length + 5}-` }); assert.strictEqual(r.status, 416);
+    const gif = Buffer.from('GIF89a-test');
+    r = await raw('POST', '/api/media?id=vid_test2', { 'Content-Type': 'image/gif', 'Content-Length': gif.length }, gif);
+    assert.strictEqual((await raw('GET', '/api/media?id=vid_test2')).headers['content-type'], 'image/gif');
+    r = await raw('DELETE', '/api/media?id=vid_test1'); assert.strictEqual(r.status, 200);
+    assert.strictEqual((await raw('GET', '/api/media?id=vid_test1')).status, 404);
+  } finally { await b.stop(); }
+});

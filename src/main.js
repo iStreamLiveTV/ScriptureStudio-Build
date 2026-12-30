@@ -48,6 +48,7 @@ async function oneClick(code) {
 // Keep rendering at full speed in the background.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');   // videos may start with sound on the projector
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.on('second-instance', (_e, argv) => { const c = (argv || []).map(codeFromUrl).find(Boolean); if (c) oneClick(c); (panelWin || consoleWin || activateWin)?.show(); (panelWin || consoleWin || activateWin)?.focus(); });

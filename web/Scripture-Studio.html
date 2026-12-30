@@ -465,6 +465,28 @@ body.modal-open { overflow: hidden; }
 .imgdrop { border: 2px dashed var(--line2); border-radius: 12px; padding: 22px 14px; line-height: 1.6; }
 #vlist.drop, #navBody.drop { outline: 2px dashed var(--accent2); outline-offset: -6px; }
 .songtools .note b { color: var(--text); }
+/* ---------- Videos ---------- */
+.vdli .th { position: relative; }
+.vdli .dur, .itile .dur { position: absolute; right: 6px; bottom: 6px; font-size: 10px; font-weight: 800; background: rgba(0,0,0,.75); color: #fff; padding: 2px 6px; border-radius: 4px; }
+.vplay { background: var(--surface2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 2px 14px; }
+.vplay .now { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.vplay .now .th { width: 120px; aspect-ratio: 16/9; border-radius: 8px; background: #000 center / cover no-repeat; flex: none; border: 2px solid #222633; }
+.vplay .now .th.live { border-color: var(--live); box-shadow: 0 0 14px rgba(255,59,92,.4); }
+.vplay .now .nm { font-weight: 800; font-size: 15px; }
+.vplay .now .st { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.vplay .now .st b.on { color: var(--live); }
+.vtrans { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.vtrans .btn { min-width: 44px; }
+.vbar { position: relative; height: 10px; border-radius: 6px; background: #1b1f2b; margin: 12px 0 4px; cursor: pointer; overflow: hidden; }
+.vbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 6px; }
+.vtime { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vopts { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 12px; font-size: 12px; }
+.vopts > label { color: var(--muted); font-weight: 700; }
+.vopts .seg button { padding: 5px 10px; }
+.vopts input[type=range] { width: 160px; }
+.itile .iord { position: absolute; left: 6px; bottom: 34px; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+.itile:hover .iord { opacity: 1; }
+.itile.cue { border-color: var(--accent2); }
 /* outputs */
 .outcard .outhead { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
 .outcard .outhead b { font-size: 14px; }
@@ -554,6 +576,7 @@ body.modal-open { overflow: hidden; }
         <button class="tab on" data-t="books">Books</button>
         <button class="tab" data-t="songs" title="Song lyrics library (S)">Songs <span class="count" id="songCount">0</span></button>
         <button class="tab" data-t="images" title="Pictures for the projector and stream (I)">Pictures <span class="count" id="imgCount">0</span></button>
+        <button class="tab" data-t="videos" title="Videos: MP4, MOV and GIF — play, loop, playlist">Videos <span class="count" id="vidCount">0</span></button>
         <button class="tab" data-t="timer" title="Countdown timers">Timer</button>
         <button class="tab" data-t="history">History <span class="count" id="histCount">0</span></button>
         <button class="tab" data-t="setlist">Set list <span class="count" id="setCount">0</span></button>
@@ -993,7 +1016,7 @@ function postFrame(fr, msg) { try { fr.contentWindow.postMessage(Object.assign({
 let seqN = 0;
 const nextSeq = () => Math.max(Date.now(), seqN + 1);
 function tickerMsg() { return { visible: !!ticker.visible, label: ticker.label, text: ticker.text, speed: ticker.speed, position: ticker.position }; }
-function liveMsg() { seqN = nextSeq(); return { type: 'STATE', seq: seqN, visible: live.visible, mode: live.mode, slide: live.slide, style, ticker: tickerMsg(), show: typeof showMsg === 'function' ? showMsg() : null }; }
+function liveMsg() { seqN = nextSeq(); return { type: 'STATE', seq: seqN, visible: live.visible, mode: live.mode, slide: live.slide, style, ticker: tickerMsg(), show: typeof showMsg === 'function' ? showMsg() : null, video: typeof videoMsg === 'function' ? videoMsg() : null }; }
 function previewMsg() { seqN = nextSeq(); return { type: 'STATE', seq: seqN, visible: !!preview, mode: live.mode, slide: preview ? buildSlide(preview) : null, style: Object.assign({}, style, { keepBox: true }), ticker: tickerMsg() }; }
 let projWin = null, lastPongProj = 0;
 function postProj(m) { if (projWin && !projWin.closed) { try { projWin.postMessage(Object.assign({ __ss: 1 }, m), '*'); } catch (e) {} } }
@@ -1628,6 +1651,8 @@ function renderNav() {
     renderSongsNav(body);
   } else if (navTab === 'images') {
     renderImagesNav(body);
+  } else if (navTab === 'videos') {
+    renderVideosNav(body);
   } else if (navTab === 'timer') {
     renderTimerNav(body);
   } else if (navTab === 'labels') {
@@ -1733,6 +1758,7 @@ function openSel(sel) { if (sel && sel.timer) { curTimer = sel.timer; navTab = '
 function renderVerses() {
   if (view.kind === 'song') { renderSong(); return; }
   if (view.kind === 'images') { renderImagesView(); return; }
+  if (view.kind === 'videos') { renderVideosView(); return; }
   const list = $('vlist');
   const B = P();
   if (!B) { renderWelcome(); return; }
@@ -3318,7 +3344,7 @@ function idbDo(store, mode, fn) {
   }));
 }
 async function loadImages() {
-  try { imgs = (await idbDo('meta', 'readonly', st => st.getAll())) || []; } catch (e) { imgs = []; }
+  try { imgs = ((await idbDo('meta', 'readonly', st => st.getAll())) || []).filter(m => !m.video); } catch (e) { imgs = []; }
   imgs.sort((a, b) => (a.order ?? a.created) - (b.order ?? b.created));
   imgsReady = true;
   $('imgCount').textContent = imgs.length;
@@ -3385,7 +3411,7 @@ async function deleteImage(id) {
 function renameImage(id) {
   const m = imgById(id); if (!m) return;
   const v = prompt('Picture name', m.name); if (v == null || !v.trim()) return;
-  m.name = v.trim(); idbDo('meta', 'readwrite', st => st.put(m)).catch(() => {});
+  m.name = v.trim(); idbDo('meta', 'readwrite', st => st.put(m)).catch(() => {}); saveVidList();
   renderNav(); if (view.kind === 'images') renderVerses();
 }
 
@@ -3520,6 +3546,296 @@ document.addEventListener('paste', e => {
   if (files.length) { e.preventDefault(); importImages(files.map((f, i) => new File([f], f.name && f.name !== 'image.png' ? f.name : `Pasted picture ${imgs.length + i + 1}.png`, { type: f.type }))); }
 });
 
+
+/* =====================================================================
+   VIDEOS — MP4, MOV and GIF on the projector and the stream
+   Saved like pictures (in this window + in the Bridge folder). The panel
+   is the clock: every screen gets the video, where it is and how it loops,
+   and keeps itself in step. Projector and stream each choose Full screen,
+   Corner or Off (Settings → Outputs can override one screen).
+   ===================================================================== */
+let vids = [];                        // [{id,name,video:true,kind:'video'|'gif',dur,w,h,thumb,type,size,order,bridge}]
+let vidsReady = false;
+const LS_VID = 'scripture_studio.video';
+let vid = Object.assign({ id: null, visible: false, playing: false, pos: 0, at: 0, play: 0, loop: 'one', projView: 'full', streamView: 'corner', corner: 'br', size: 'm', fit: 'auto', sound: 'projector', volume: 1, gifSec: 10 }, load(LS_VID, {}) || {});
+let vidCue = vid.id;
+const vidById = id => vids.find(x => x.id === id);
+function saveVid() { save(LS_VID, vid); }
+let vidListT = 0;
+function saveVidList() {
+  clearTimeout(vidListT);
+  vidListT = setTimeout(async () => {
+    const b = await findImgBridge(); if (!b) return;
+    const list = vids.map(m => { const c = Object.assign({}, m); delete c.bridge; return c; });
+    try { await fetch(b + '/api/videos', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ app: 'Scripture Studio', saved: new Date().toISOString(), videos: list }) }); } catch (e) {}
+  }, 400);
+}
+async function loadVideos() {
+  try { vids = ((await idbDo('meta', 'readonly', st => st.getAll())) || []).filter(m => m.video); } catch (e) { vids = []; }
+  // The Bridge keeps a copy of the list too, so the library comes back even if this window's storage was cleared
+  try {
+    const b = await findImgBridge();
+    if (b) {
+      const r = await fetch(b + '/api/videos', { cache: 'no-store' });
+      const list = r.ok ? ((await r.json()).videos || []) : [];
+      for (const m of list) if (m && m.id && !vids.some(x => x.id === m.id)) { m.bridge = b; vids.push(m); idbDo('meta', 'readwrite', st => st.put(m)).catch(() => {}); }
+    }
+  } catch (e) {}
+  vids.sort((a, b) => (a.order ?? a.created) - (b.order ?? b.created));
+  vidsReady = true;
+  $('vidCount').textContent = vids.length;
+  if (vid.id && !vidById(vid.id)) { vid.id = null; vid.visible = false; }
+  if (navTab === 'videos') renderNav();
+  if (view.kind === 'videos') renderVerses();
+  if (vid.visible) sendLive();
+  syncVideosToBridge();
+}
+const fmtT = t => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+function vidDur(m) { return m ? (m.kind === 'gif' ? (vid.gifSec || 10) : (m.dur || 0)) : 0; }
+function vidPos() {
+  let t = vid.pos || 0;
+  if (vid.playing) t += (Date.now() - vid.at) / 1000;
+  const d = vidDur(vidById(vid.id));
+  if (d > 0) t = vid.loop === 'one' ? t % d : Math.min(t, d);
+  return Math.max(0, t);
+}
+function videoMsg() {
+  const m = vidById(vid.id); if (!m || !vid.visible) return null;
+  return { id: m.id, kind: m.kind, name: m.name, dur: m.kind === 'gif' ? 0 : (m.dur || 0), w: m.w, h: m.h, src: m.bridge ? m.bridge + '/api/media?id=' + m.id : '',
+    visible: true, playing: !!vid.playing, pos: vid.pos || 0, at: vid.at || Date.now(), play: vid.play, loop: vid.loop === 'one' ? 'one' : 'none',
+    projView: vid.projView, streamView: vid.streamView, corner: vid.corner, size: vid.size, fit: vid.fit, sound: vid.sound, volume: vid.volume };
+}
+function vidSend() { saveVid(); sendLive(); paintVideo(); }
+function vidPlay(id, from) {
+  const m = vidById(id || vidCue || (vids[0] && vids[0].id)); if (!m) { toast('Add a video first'); return; }
+  vid.id = m.id; vidCue = m.id; vid.visible = true; vid.playing = true; vid.pos = from || 0; vid.at = Date.now(); vid.play = (vid.play || 0) + 1;
+  vidSend(); paintVideoTiles();
+}
+function vidToggle() {
+  if (!vid.visible || !vidById(vid.id)) { vidPlay(vidCue); return; }
+  if (vid.playing) { vid.pos = vidPos(); vid.playing = false; vid.at = Date.now(); }
+  else { const d = vidDur(vidById(vid.id)); if (vid.loop !== 'one' && d && vid.pos >= d - 0.1) vid.pos = 0; vid.playing = true; vid.at = Date.now(); }
+  vidSend();
+}
+function vidStop() { if (!vid.visible) return; vid.pos = vidPos(); vid.visible = false; vid.playing = false; vidSend(); paintVideoTiles(); }
+function vidSeek(t) { if (!vid.visible) return; vid.pos = Math.max(0, t); vid.at = Date.now(); vidSend(); }
+function vidStep(dir) {
+  if (!vids.length) return;
+  const i = Math.max(0, vids.findIndex(m => m.id === (vid.visible ? vid.id : vidCue)));
+  let j = i + dir;
+  if (j >= vids.length) j = vid.loop === 'looplist' ? 0 : vids.length - 1;
+  if (j < 0) j = vid.loop === 'looplist' ? vids.length - 1 : 0;
+  if (j === i && !(vid.loop === 'looplist' && vids.length === 1)) { toast(dir > 0 ? 'Last video' : 'First video'); return; }
+  vidPlay(vids[j].id);
+}
+// the panel moves the playlist on when a video ends
+setInterval(() => {
+  if (!vid.visible || !vid.playing) return;
+  const m = vidById(vid.id); const d = vidDur(m);
+  if (d > 0 && vid.loop !== 'one' && vidPos() >= d - 0.05) {
+    const i = vids.findIndex(x => x.id === vid.id);
+    if (vid.loop === 'list' && i < vids.length - 1) vidPlay(vids[i + 1].id);
+    else if (vid.loop === 'looplist') vidPlay(vids[(i + 1) % vids.length].id);
+    else { vid.pos = d; vid.playing = false; vid.visible = false; vidSend(); paintVideoTiles(); toast('Video ended'); }
+  }
+  paintVideo();
+}, 250);
+
+/* ---------- adding videos ---------- */
+function probeVideo(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true;
+    let done = false;
+    const end = (err, out) => { if (done) return; done = true; clearTimeout(to); URL.revokeObjectURL(url); v.removeAttribute('src'); v.load(); err ? rej(err) : res(out); };
+    const to = setTimeout(() => end(new Error('timeout')), 20000);
+    v.onerror = () => end(new Error('codec'));
+    v.onloadedmetadata = () => { if (!v.videoWidth) { end(new Error('codec')); return; } v.currentTime = Math.min(1, (v.duration || 2) / 3); };
+    v.onseeked = () => {
+      try {
+        const c = document.createElement('canvas'); const k = Math.min(1, 360 / v.videoWidth); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        end(null, { dur: isFinite(v.duration) ? v.duration : 0, w: v.videoWidth, h: v.videoHeight, thumb: c.toDataURL('image/jpeg', 0.8) });
+      } catch (e) { end(e); }
+    };
+    v.src = url;
+  });
+}
+async function addVideoFile(file) {
+  const isGif = /gif/i.test(file.type) || /\.gif$/i.test(file.name || '');
+  let info;
+  if (isGif) { const bmp = await createImageBitmap(file); info = { dur: 0, w: bmp.width, h: bmp.height, thumb: canvasOf(bmp, 360, 220).toDataURL('image/jpeg', 0.8) }; bmp.close && bmp.close(); }
+  else info = await probeVideo(file);
+  const type = file.type || (/\.mov$/i.test(file.name) ? 'video/quicktime' : /\.webm$/i.test(file.name) ? 'video/webm' : isGif ? 'image/gif' : 'video/mp4');
+  const id = 'vid_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const meta = Object.assign({ id, video: true, kind: isGif ? 'gif' : 'video', name: (file.name || 'Video').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Video', type, size: file.size, created: Date.now(), order: Date.now() }, info);
+  await idbDo('blobs', 'readwrite', st => st.put({ id, blob: file }));
+  await idbDo('meta', 'readwrite', st => st.put(meta));
+  vids.push(meta); saveVidList();
+  uploadVideo(meta, file);
+  return meta;
+}
+async function importVideos(files) {
+  files = [...files].filter(f => /^video\//.test(f.type) || /gif/.test(f.type) || /\.(mp4|m4v|mov|webm|gif)$/i.test(f.name || ''));
+  if (!files.length) { toast('Choose video files (MP4, MOV, GIF)'); return; }
+  let n = 0, bad = 0, first = null;
+  toast(`Adding ${files.length} video${files.length > 1 ? 's' : ''}…`);
+  for (const f of files) { try { const m = await addVideoFile(f); n++; if (!first) first = m; } catch (e) { console.warn(e); bad++; } }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  $('vidCount').textContent = vids.length;
+  navTab = 'videos'; renderNav();
+  if (first) vidCue = first.id;
+  openVideos();
+  toast(bad ? `Added ${n} · ${bad} could not play here — export it as MP4 (H.264) and add it again` : `Added ${n} video${n > 1 ? 's' : ''} — saved for next time`);
+}
+async function uploadVideo(meta, blob) {
+  const b = await findImgBridge(); if (!b) return false;
+  try {
+    if (!blob) { const rec = await idbDo('blobs', 'readonly', st => st.get(meta.id)); blob = rec && rec.blob; }
+    if (!blob) return false;
+    const r = await fetch(b + '/api/media?id=' + meta.id, { method: 'POST', headers: { 'Content-Type': meta.type || blob.type || 'video/mp4' }, body: blob });
+    if (!r.ok) return false;
+    meta.bridge = b; idbDo('meta', 'readwrite', st => st.put(meta)).catch(() => {}); saveVidList();
+    if (vid.visible && vid.id === meta.id) sendLive();
+    return true;
+  } catch (e) { return false; }
+}
+let vidSyncing = false;
+async function syncVideosToBridge() {
+  if (vidSyncing) return; vidSyncing = true;
+  try { const b = await findImgBridge(); if (b) for (const m of vids) if (m.bridge !== b) await uploadVideo(m); } finally { vidSyncing = false; }
+}
+setInterval(() => { if (vids.some(m => !m.bridge)) syncVideosToBridge(); }, 60000);
+async function deleteVideo(id) {
+  const m = vidById(id); if (!m) return;
+  try { await idbDo('blobs', 'readwrite', st => st.delete(id)); await idbDo('meta', 'readwrite', st => st.delete(id)); } catch (e) {}
+  vids = vids.filter(x => x.id !== id);
+  if (m.bridge) fetch(m.bridge + '/api/media?id=' + id, { method: 'DELETE' }).catch(() => {});
+  if (vid.id === id) { vid.visible = false; vid.playing = false; vid.id = null; vidSend(); }
+  if (vidCue === id) vidCue = vids[0] ? vids[0].id : null;
+  saveVidList();
+  $('vidCount').textContent = vids.length;
+  renderNav(); if (view.kind === 'videos') renderVerses();
+  toast(`Removed “${m.name}”`);
+}
+function renameVideo(id) {
+  const m = vidById(id); if (!m) return;
+  const v = prompt('Video name', m.name); if (v == null || !v.trim()) return;
+  m.name = v.trim(); idbDo('meta', 'readwrite', st => st.put(m)).catch(() => {});
+  renderNav(); if (view.kind === 'videos') renderVerses();
+}
+function moveVideo(id, dir) {
+  const i = vids.findIndex(x => x.id === id), j = i + dir; if (i < 0 || j < 0 || j >= vids.length) return;
+  [vids[i], vids[j]] = [vids[j], vids[i]];
+  vids.forEach((m, k) => { m.order = k; idbDo('meta', 'readwrite', st => st.put(m)).catch(() => {}); }); saveVidList();
+  renderNav(); if (view.kind === 'videos') renderVerses();
+}
+function pickVideos() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/mp4,video/quicktime,video/webm,image/gif,.mp4,.m4v,.mov,.webm,.gif'; inp.multiple = true;
+  inp.onchange = () => importVideos(inp.files); inp.click();
+}
+
+/* ---------- left column: Videos tab ---------- */
+function renderVideosNav(body) {
+  let h = `<div class="chips" style="margin-bottom:10px"><button class="btn sm primary" id="vdAdd">＋ Add videos</button><button class="chip" id="vdOpen">▶ Player</button></div>`;
+  if (!vidsReady) h += '<div class="empty">Loading videos…</div>';
+  else if (!vids.length) h += `<div class="empty imgdrop">No videos yet.<br>Press <b>＋ Add videos</b> or drop <b>MP4, MOV or GIF</b> files here.<br><br>Videos stay saved for next time.</div>`;
+  else h += `<div class="imglist">${vids.map(m => `<div class="imgli vdli" data-vid="${m.id}" title="${esc(m.name)} — click to pick, double-click to play"><div class="th" style="background-image:url('${m.thumb}')"><span class="dur">${m.kind === 'gif' ? 'GIF' : fmtT(m.dur)}</span></div><div class="nm">${esc(m.name)}</div><button class="x mini" data-vlive="${m.id}" title="Play now" style="position:absolute;top:5px;right:5px">▶</button></div>`).join('')}</div>`;
+  h += `<p class="note" style="margin-top:10px">${vids.length} video${vids.length === 1 ? '' : 's'} · saved in this window${imgBridge ? ' and in the Bridge folder' : ''}</p>`;
+  body.innerHTML = h;
+  $('vdAdd').onclick = pickVideos;
+  $('vdOpen').onclick = () => openVideos();
+  body.querySelectorAll('.vdli').forEach(el => {
+    el.onclick = e => { if (e.target.closest('button')) return; vidCue = el.dataset.vid; openVideos(); };
+    el.ondblclick = e => { if (e.target.closest('button')) return; vidPlay(el.dataset.vid); };
+  });
+  body.querySelectorAll('[data-vlive]').forEach(b => b.onclick = e => { e.stopPropagation(); vidPlay(b.dataset.vlive); openVideos(); });
+  paintVideoTiles();
+}
+function openVideos() { view.kind = 'videos'; renderVerses(); if (innerWidth <= 700) showView('verses'); }
+
+/* ---------- center: player + playlist ---------- */
+function vSeg(key, opts) { return `<div class="seg" data-vk="${key}">${opts.map(([k, v]) => `<button class="${vid[key] === k ? 'on' : ''}" data-v="${k}">${v}</button>`).join('')}</div>`; }
+function renderVideosView() {
+  const list = $('vlist');
+  $('vTitle').textContent = 'Videos';
+  $('vSub').textContent = `${vids.length} video${vids.length === 1 ? '' : 's'} · click = pick · double-click = play · the list order is the playlist`;
+  let h = `<div class="vplay">
+    <div class="now"><div class="th" id="vpTh"></div><div><div class="nm" id="vpName">—</div><div class="st" id="vpSt"></div></div></div>
+    <div class="vtrans"><button class="btn" id="vpPrev" title="Previous video">⏮</button><button class="btn primary" id="vpPlay" title="Play / pause">▶ Play</button><button class="btn" id="vpNext" title="Next video">⏭</button><button class="btn" id="vpRestart" title="Start again">↺</button><button class="btn" id="vpStop" title="Take the video off the screens">⏹ Off screen</button></div>
+    <div class="vbar" id="vpBar" title="Click to jump"><i id="vpFill" style="width:0"></i></div><div class="vtime"><span id="vpCur">0:00</span><span id="vpDur">0:00</span></div>
+    <div class="vopts">
+      <label>When it ends</label>${vSeg('loop', [['one', '🔁 Loop this video'], ['list', '➡ Play the list'], ['looplist', '🔁 Loop the list'], ['once', '⏹ Play once']])}
+      <label>Projector</label>${vSeg('projView', [['full', 'Full screen'], ['corner', 'Corner'], ['off', 'Off']])}
+      <label>Stream &amp; NDI</label>${vSeg('streamView', [['full', 'Full screen'], ['corner', 'Corner'], ['off', 'Off']])}
+      <label>Corner</label><div style="display:flex;gap:8px;flex-wrap:wrap">${vSeg('corner', [['br', '↘ Bottom right'], ['bl', '↙ Bottom left'], ['tr', '↗ Top right'], ['tl', '↖ Top left']])}${vSeg('size', [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
+      <label>Full screen</label>${vSeg('fit', [['auto', 'Automatic'], ['fill', 'Fill the screen'], ['fit', 'Show all of it']])}
+      <label>Sound</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${vSeg('sound', [['projector', '🔊 Projector'], ['stream', '🔊 OBS / vMix / Ecamm'], ['off', '🔇 Off']])}<input type="range" id="vpVol" min="0" max="100" value="${Math.round((vid.volume ?? 1) * 100)}" title="Volume"></div>
+      <label>GIF time</label><div style="display:flex;gap:8px;align-items:center"><input type="number" id="vpGif" min="2" max="600" value="${vid.gifSec || 10}" style="width:70px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px"><span class="note">seconds before the playlist moves on</span></div>
+    </div>
+    <p class="note" style="margin-top:10px">Verses, songs and pictures still show on top of a full-screen video. NDI carries the picture only — play sound from the projector or OBS. One screen can be changed in Settings → Outputs → Videos.</p>
+  </div>`;
+  h += `<div class="songtools"><span class="note">Playlist — this order</span><span class="spacer"></span><button class="btn sm primary" id="vdAdd2">＋ Add videos</button></div>`;
+  h += vids.length ? `<div class="imggrid">${vids.map((m, i) => `<div class="itile" data-vt="${m.id}" title="${esc(m.name)}"><div class="ith" style="background-image:url('${m.thumb}');background-size:cover"><span class="dur">${m.kind === 'gif' ? 'GIF' : fmtT(m.dur)}</span></div><div class="inm"><span>${esc(m.name)}</span><b>${i + 1}</b></div><div class="iord"><button class="mini" data-vup="${m.id}" title="Move earlier">←</button><button class="mini" data-vdn="${m.id}" title="Move later">→</button></div><div class="iacts"><button class="mini" data-vren="${m.id}" title="Rename">✎</button><button class="mini" data-vdel="${m.id}" title="Remove this video">✕</button></div></div>`).join('')}</div>`
+    : `<div class="empty imgdrop">Add videos — worship backgrounds, announcements, countdown clips, GIFs.<br>Drop <b>MP4, MOV or GIF</b> files here or press <b>＋ Add videos</b>.</div>`;
+  list.innerHTML = h; list.scrollTop = 0;
+  $('vdAdd2').onclick = pickVideos;
+  $('vpPlay').onclick = vidToggle; $('vpStop').onclick = vidStop;
+  $('vpPrev').onclick = () => vidStep(-1); $('vpNext').onclick = () => vidStep(1);
+  $('vpRestart').onclick = () => vidPlay(vid.visible ? vid.id : vidCue);
+  $('vpBar').onclick = e => { const m = vidById(vid.id); const d = vidDur(m); if (!vid.visible || !d || m.kind === 'gif') return; const r = e.currentTarget.getBoundingClientRect(); vidSeek(d * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); };
+  list.querySelectorAll('.vopts .seg button').forEach(b => b.onclick = () => {
+    const k = b.parentElement.dataset.vk; vid[k] = b.dataset.v;
+    b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    if (k === 'loop') { vid.pos = vidPos(); vid.at = Date.now(); }
+    vidSend();
+  });
+  $('vpVol').oninput = e => { vid.volume = e.target.value / 100; clearTimeout(vidVolT); vidVolT = setTimeout(vidSend, 120); };
+  $('vpGif').onchange = e => { vid.gifSec = Math.max(2, Math.min(600, parseInt(e.target.value, 10) || 10)); saveVid(); };
+  list.querySelectorAll('[data-vren]').forEach(b => b.onclick = e => { e.stopPropagation(); renameVideo(b.dataset.vren); });
+  list.querySelectorAll('[data-vup]').forEach(b => b.onclick = e => { e.stopPropagation(); moveVideo(b.dataset.vup, -1); });
+  list.querySelectorAll('[data-vdn]').forEach(b => b.onclick = e => { e.stopPropagation(); moveVideo(b.dataset.vdn, 1); });
+  list.querySelectorAll('[data-vdel]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    if (b.dataset.armed) { deleteVideo(b.dataset.vdel); return; }
+    b.dataset.armed = '1'; b.textContent = 'Remove?'; b.classList.add('arm'); setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = '✕'; b.classList.remove('arm'); } }, 2500);
+  });
+  list.querySelectorAll('.itile[data-vt]').forEach(t => {
+    t.onclick = e => { if (e.target.closest('button')) return; vidCue = t.dataset.vt; paintVideoTiles(); paintVideo(); };
+    t.ondblclick = e => { if (e.target.closest('button')) return; vidPlay(t.dataset.vt); };
+  });
+  paintVideoTiles(); paintVideo();
+}
+let vidVolT = null;
+function paintVideoTiles() {
+  document.querySelectorAll('[data-vt], .vdli').forEach(el => {
+    const id = el.dataset.vt || el.dataset.vid;
+    el.classList.toggle('live', !!(vid.visible && vid.id === id));
+    el.classList.toggle('cue', vidCue === id && !(vid.visible && vid.id === id));
+    el.classList.toggle('picked', vidCue === id);
+  });
+}
+function paintVideo() {
+  if (view.kind !== 'videos' || !$('vpPlay')) return;
+  const m = vidById(vid.visible ? vid.id : vidCue) || vids[0];
+  const d = vidDur(m), t = vid.visible && m && vid.id === m.id ? vidPos() : 0;
+  $('vpTh').style.backgroundImage = m ? `url('${m.thumb}')` : 'none';
+  $('vpTh').classList.toggle('live', !!vid.visible);
+  $('vpName').textContent = m ? m.name : 'No video picked';
+  const where = [['Projector', vid.projView], ['Stream & NDI', vid.streamView]].map(([a, b]) => `${a}: ${b === 'off' ? 'off' : b === 'corner' ? 'corner' : 'full screen'}`).join(' · ');
+  $('vpSt').innerHTML = vid.visible ? `<b class="on">● ${vid.playing ? 'PLAYING' : 'PAUSED'}</b> · ${esc(where)}` : 'Not on screen — press Play';
+  $('vpPlay').textContent = vid.visible && vid.playing ? '⏸ Pause' : '▶ Play';
+  $('vpFill').style.width = d ? Math.min(100, t / d * 100) + '%' : (vid.visible && vid.playing ? '100%' : '0');
+  $('vpCur').textContent = m && m.kind === 'gif' ? 'GIF' : fmtT(t); $('vpDur').textContent = m && m.kind !== 'gif' ? fmtT(d) : (vid.gifSec || 10) + ' s in a playlist';
+}
+// drop video files on the Videos tab
+['navBody', 'vlist'].forEach(id => {
+  const el = $(id);
+  el.addEventListener('dragover', e => { if ((navTab === 'videos' || view.kind === 'videos') && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); el.classList.add('drop'); } });
+  el.addEventListener('drop', e => { if (!(navTab === 'videos' || view.kind === 'videos') || !e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); el.classList.remove('drop'); importVideos(e.dataTransfer.files); }, true);
+});
+loadVideos();
+
 /* =====================================================================
    OUTPUTS — what shows where (like ProPresenter's screens)
    ===================================================================== */
@@ -3544,6 +3860,7 @@ function setOutRule(id, patch) {
   setStyle(Object.assign({ outputs: outs }, extra), true);
   if (navTab === 'images') renderNav();
   if (view.kind === 'images') { const s = document.querySelector('#vlist .songtools .note'); if (s) s.innerHTML = outputsSummary(); }
+  if (patch.videos !== undefined) { if (vid.visible) sendLive(); if (view.kind === 'videos') renderVideosView(); }
 }
 const OUT_SHORT = { projector: 'Projector', obs: 'OBS', vmix: 'vMix', ecamm: 'Ecamm', ndi: 'NDI', ndiscreen: 'NDI Screen' };
 function outputsSummary() {
@@ -3561,6 +3878,7 @@ function outputsHtml() {
     ${OUTPUTS.map(o => { const r = outRule(o); return `<div class="group outcard">
       <div class="outhead"><b>${esc(o.name)}</b><span>${esc(o.how)}</span></div>
       <div class="outrow"><label>Pictures</label>${seg(o, 'images', [['full', 'Full screen'], ['lt', 'Lower third'], ['off', "Don't show"]], r.images)}</div>
+      <div class="outrow"><label>Videos</label>${seg(o, 'videos', [['', 'As chosen'], ['full', 'Full screen'], ['corner', 'Corner'], ['off', "Don't show"]], r.videos || '')}</div>
       <div class="outrow"><label>Verses, songs &amp; timers</label>${seg(o, 'text', [['panel', 'As sent'], ['full', 'Full screen'], ['lt', 'Lower third']], r.text)}</div>
       <div class="outrow togs">${tog(o, 'bible', 'Bible verses', r.bible)}${tog(o, 'songs', 'Songs', r.songs)}${tog(o, 'labels', 'Labels', r.labels)}${tog(o, 'timers', 'Timers', r.timers)}</div>
     </div>`; }).join('')}
